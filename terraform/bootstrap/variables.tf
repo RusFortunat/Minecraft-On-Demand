@@ -1,7 +1,7 @@
 variable "project_name" {
   description = "Prefix used for naming resources"
   type        = string
-  default     = "minecraft-serverless"
+  default     = "minecraft-on-demand"
 }
 
 variable "aws_region" {

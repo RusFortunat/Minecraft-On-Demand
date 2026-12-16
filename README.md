@@ -1,4 +1,4 @@
-# Minecraft Serverless
+# Minecraft On Demand
 
 On-demand Minecraft server on AWS. The server runs on ECS Fargate with `desired_count = 0`
 and starts only when a player resolves the server hostname. See `docs/architecture.md`.
