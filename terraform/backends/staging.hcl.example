@@ -1,4 +1,4 @@
 # Copy to staging.hcl and set the bucket from `terraform output` in bootstrap/
-bucket = "minecraft-serverless-tfstate-<account-id>"
+bucket = "minecraft-on-demand-tfstate-<account-id>"
 key    = "staging/terraform.tfstate"
 region = "eu-central-1"
