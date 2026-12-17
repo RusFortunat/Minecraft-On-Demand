@@ -12,6 +12,34 @@ data "aws_iam_policy_document" "ecs_tasks_assume" {
   }
 }
 
+# --- EC2 instance role ------------------------------------------------------
+# Used by the ECS agent on the host to join the cluster and run tasks.
+data "aws_iam_policy_document" "ec2_assume" {
+  statement {
+    actions = ["sts:AssumeRole"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["ec2.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "ecs_instance" {
+  name               = "${var.project_name}-ecs-instance"
+  assume_role_policy = data.aws_iam_policy_document.ec2_assume.json
+}
+
+resource "aws_iam_role_policy_attachment" "ecs_instance" {
+  role       = aws_iam_role.ecs_instance.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonEC2ContainerServiceforEC2Role"
+}
+
+resource "aws_iam_instance_profile" "ecs_instance" {
+  name = "${var.project_name}-ecs-instance"
+  role = aws_iam_role.ecs_instance.name
+}
+
 # --- ECS execution role -----------------------------------------------------
 # Used by ECS itself (not the containers) to pull images and write logs.
 resource "aws_iam_role" "ecs_execution" {

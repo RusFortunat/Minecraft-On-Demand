@@ -1,4 +1,4 @@
-# Public-only network: the Fargate task gets a public IP so players can reach
+# Public-only network: the EC2 instance gets a public IP so players can reach
 # it directly, and it pulls images / calls AWS APIs through the internet
 # gateway. No NAT gateway, which keeps the idle cost at zero.
 
@@ -61,10 +61,11 @@ resource "aws_route_table_association" "public" {
   route_table_id = aws_route_table.public.id
 }
 
-# Security group for the Minecraft task: only the game port is open inbound.
+# Security group for the EC2 instance. The task uses host networking, so it
+# shares this group. Only the game port is open inbound (no SSH).
 resource "aws_security_group" "minecraft" {
   name        = "${var.project_name}-minecraft"
-  description = "Minecraft server task"
+  description = "Minecraft server instance"
   vpc_id      = aws_vpc.main.id
 
   tags = {

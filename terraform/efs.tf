@@ -1,5 +1,5 @@
-# Persistent storage for the Minecraft world. The Fargate task is ephemeral,
-# so everything under /data lives here and survives task restarts.
+# Persistent storage for the Minecraft world. The EC2 instance is ephemeral,
+# so everything under /data lives here and survives shutdowns.
 
 resource "aws_efs_file_system" "minecraft" {
   creation_token = "${var.project_name}-data"
@@ -68,7 +68,7 @@ resource "aws_efs_access_point" "minecraft" {
   }
 }
 
-# NFS is reachable only from the Minecraft task's security group.
+# NFS is reachable only from the Minecraft instance's security group.
 resource "aws_security_group" "efs" {
   name        = "${var.project_name}-efs"
   description = "EFS mount targets for the Minecraft world"
@@ -81,7 +81,7 @@ resource "aws_security_group" "efs" {
 
 resource "aws_vpc_security_group_ingress_rule" "efs_from_minecraft" {
   security_group_id            = aws_security_group.efs.id
-  description                  = "NFS from the Minecraft task"
+  description                  = "NFS from the Minecraft instance"
   ip_protocol                  = "tcp"
   from_port                    = 2049
   to_port                      = 2049
