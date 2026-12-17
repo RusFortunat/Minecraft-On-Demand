@@ -1,5 +1,5 @@
 # DNS for the server. The hosted zone is created with the domain, outside
-# Terraform. The A record and query logging are added in #8.
+# Terraform. The watchdog creates and updates the A record on every start.
 
 data "aws_route53_zone" "main" {
   name = var.domain_name
