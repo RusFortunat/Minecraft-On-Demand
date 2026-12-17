@@ -4,18 +4,18 @@ The server is started from a Telegram group and stops by itself when nobody is
 playing. While it is off there is no EC2 instance, only the saved world and a few
 small fixed items. See [billing.md](billing.md) for what that costs.
 
-> **Status:** the Telegram bot and its messages are planned (issues #9 and #23).
-> Everything else is written in Terraform but not deployed yet. Until the bot
-> exists, the server is [started by hand](#start-and-stop-by-hand).
+> **Status:** everything is written, but not deployed yet. The first real run is the
+> full test (issue #10).
 
-![Architecture: a Telegram command reaches the bot Lambda, which starts the EC2 instance through ECS; the watchdog announces the server, players join, and the watchdog stops it when idle](architecture.svg)
+![Architecture: a Telegram command reaches the bot Lambda, which starts the EC2 instance through ECS; the watchdog reports through the bot when the server is ready, players join, and the watchdog stops it when idle](architecture.svg)
 
 1. Someone sends `/start` in the Telegram group.
-2. The bot Lambda switches the ECS service on.
+2. The bot Lambda switches the ECS service and the Auto Scaling group on.
 3. Auto Scaling launches the EC2 instance, which runs the watchdog and Minecraft.
-4. The watchdog updates the DNS record in Route 53 and tells the group when the server is up.
-5. Players join. The world is on an EBS volume that stays when the instance is removed.
-6. When nobody is online, the watchdog switches everything off again.
+4. The watchdog updates the DNS record in Route 53 and tells the bot when the server is ready.
+5. The bot posts the server's address in the group.
+6. Players join. The world is on an EBS volume that stays when the instance is removed.
+7. When nobody is online, the watchdog switches everything off again.
 
 The details are in [Start sequence](#start-sequence) and [Stop sequence](#stop-sequence).
 
@@ -23,14 +23,18 @@ The bot has two more commands, which take the same path through the Lambda:
 
 - `/stop` stops the server and removes the EC2 instance without waiting for the idle
   time. It is refused while people are playing.
-- `/status` tells the group whether the server is off, starting or running.
+- `/status` tells the group whether the server is off, starting or running, and how many
+  players are online.
+
+It also posts [alarms](#alarms) when something goes wrong.
 
 ## Components
 
 | Component | What it does | Why it is there |
 |---|---|---|
 | Telegram group | Every member can start, check and stop the server | Friends already use it, and group membership is the access control |
-| Bot Lambda | Checks that a command comes from Telegram and from the right group, then starts or stops the server | Runs only when a command arrives, so nothing has to stay online |
+| HTTP API | Public address that Telegram calls for every command; limited to a few requests per second | Telegram has to reach the Lambda |
+| Bot Lambda | Carries out the commands, posts messages for the other parts, looks for failures every 5 minutes | Runs only for a moment at a time, so nothing has to stay online |
 | ECS service | Keeps 0 or 1 copies of the server task running | Going from 0 to 1 is the on/off switch |
 | Capacity provider and Auto Scaling group | Start an instance when the task needs one; at most one | The instance exists only while it is needed |
 | EC2 instance | Runs the task | Fast CPU, see [Why EC2](#why-ec2) |
@@ -51,6 +55,10 @@ The task uses host networking, so players connect straight to the instance's pub
 IP address. Only the game port (TCP 25565) is open, to everyone; there is no SSH.
 Players are controlled by the whitelist, which goes by Minecraft account.
 
+The bot's address is public too. The Lambda rejects every request without the secret that
+only Telegram knows, and ignores every chat except the group. Only the Lambda can read the
+bot token: the watchdog, the boot script and the backup job ask it to post for them.
+
 ### Why EC2
 
 Minecraft's main loop is mostly single-threaded, so clock speed matters most.
@@ -58,16 +66,16 @@ Fargate cannot select the CPU; `m8azn.xlarge` has 4 cores that run at up to 5 GH
 
 ## Start sequence
 
-1. Someone sends `/start` in the group. Telegram calls the Lambda's URL.
+1. Someone sends `/start` in the group. Telegram calls the bot's address.
 2. The Lambda sets the ECS service to 1 and replies that the server is starting.
-3. No instance can hold the task, so the capacity provider raises the Auto Scaling
-   group from 0 to 1.
+3. It also sets the Auto Scaling group to 1. The ECS capacity provider would do that by
+   itself, but only after noticing that no instance can hold the task.
 4. The instance boots and mounts the world volume. Only then does it join the ECS
    cluster, so Minecraft can never start without its world.
 5. ECS pulls both images and starts the task. Minecraft loads the world.
 6. The watchdog points the DNS record at the instance's public IP address. The
    record's lifetime is 30 seconds, so players get the new address quickly.
-7. The watchdog sees the server answer and posts "Server is up" in the group. The
+7. The watchdog sees the server answer, and the bot posts its address in the group. The
    idle countdown starts now, so a slow start does not use up the time to join.
 
 How long this takes is measured in the full test (issue #10).
@@ -87,7 +95,8 @@ The watchdog checks the server every 30 seconds and stops it when:
 3. The instance is held back until the task has stopped. Then it is terminated, its own
    disk is deleted, and the world volume is free for the next start.
 
-`/stop` does the same, but is refused while people are playing.
+The bot tells the group why the server stops. `/stop` does the same, but is refused while
+people are playing.
 
 ## Storage and backups
 
@@ -143,17 +152,35 @@ until then.
 | Minecraft crashes | ECS restarts the task. Changes since the last autosave are lost | 12 h limit; it counts from instance boot, so restarts do not reset it |
 | Minecraft never comes up | The watchdog stops the server | 15 min limit |
 | The world volume cannot be attached or mounted | Minecraft is not started; the instance stops the server itself. An unexpected file system is never overwritten | It gives up after about 10 min |
-| A backup fails or finds damage | The last good backups are kept. Nobody is notified yet; alarms are planned with the bot (#9) | The backup instance terminates itself after 16 hours at most |
+| A backup fails or finds damage | The last good backups are kept | The backup instance terminates itself after 16 hours at most |
 | The watchdog crashes | ECS restarts the whole task, which disconnects players | 12 h limit, once the watchdog runs again |
 | An AWS call by the watchdog fails | It is logged and retried after 30 seconds | Retries until it works |
 | The instance fails | The Auto Scaling group replaces it and ECS starts the task again | The limits above, counted from the new boot |
 | AWS has no free `m8azn.xlarge` | The server does not start; AWS keeps trying in the volume's zone | No instance, so no instance cost |
-| The bot or Telegram is down | A running server is not affected | The watchdog does not depend on the bot |
+| The bot or Telegram is down | A running server is not affected, but there are no messages or alarms. The server can be [started by hand](#start-and-stop-by-hand) | The watchdog does not depend on the bot |
 | The watchdog image is missing or cannot start | The task never runs properly | 13 h limit: a timer on the instance, separate from the watchdog, stops the server |
 
 The last case is why the watchdog image must be pushed before the first start (see the
 [README](../README.md#watchdog-image)). The timer runs one hour after
 `max_runtime_hours`, so it only acts if the watchdog did not.
+
+### Alarms
+
+The bot posts each alarm once in the Telegram group. Some come from the part that fails:
+
+- The watchdog: Minecraft did not come up in time, or the server cannot be stopped.
+- The boot script: the world volume could not be set up, or the 13 h limit was reached.
+- The backup job: the backup failed, with the damaged files.
+
+A part that never started cannot report anything. So the Lambda itself checks every
+5 minutes for:
+
+| Alarm | When |
+|---|---|
+| Start failed | The server is on, but not up after 20 minutes |
+| Stop failed | The server is off, but its instance still exists after 10 minutes. The Lambda also tries to remove it again |
+| Running too long | More than 14 hours, so both automatic limits have failed |
+| No backup | The newest good backup is more than 8 days old |
 
 ## Start and stop by hand
 

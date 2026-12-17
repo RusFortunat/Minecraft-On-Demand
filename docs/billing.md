@@ -86,9 +86,10 @@ Expected to be zero or a few cents at this size.
 | Traffic into AWS | free | |
 | CloudWatch Logs | $0.63 per GB written, $0.0324 per GB-month stored | Two small text logs, kept for 7 days |
 | Route 53 queries | $0.40 per million | A few hundred a day |
-| Bot Lambda (planned) | $0.20 per million requests, $0.0000167 per GB-second | Free up to 1 million requests and 400,000 GB-seconds a month |
-| Bot token in SSM Parameter Store (planned) | free (standard tier) | |
-| Telegram bot (planned) | free | |
+| Bot Lambda | $0.20 per million requests, $0.0000167 per GB-second | Free up to 1 million requests and 400,000 GB-seconds a month. The check every 5 minutes is about 9,000 short requests |
+| HTTP API for the bot | $1.20 per million requests | One request per command |
+| Bot token in SSM Parameter Store | free (standard tier) | |
+| Telegram bot | free | |
 
 ECS itself is free; only the instance it uses is billed.
 
@@ -100,9 +101,12 @@ ECS itself is free; only the instance it uses is billed.
 | Runs until the instance's own 13-hour limit, because the watchdog never worked | $6.55 | $7.79 |
 | Runs a whole month because both limits failed | $368 | $437 |
 
-See [When something fails](architecture.md#when-something-fails). No budget alert is set
-up yet. One would send an email but not stop the server, and AWS cost data can be several
-hours old.
+See [When something fails](architecture.md#when-something-fails) for the limits and the
+bot's alarms.
+
+**Budget alert:** AWS sends an email when the account's cost for the month passes $25
+including tax (`monthly_budget_usd`), and again at $50. It is free and independent of the
+bot, but it does not stop the server, and AWS cost data can be several hours old.
 
 ## Cheaper instance types
 

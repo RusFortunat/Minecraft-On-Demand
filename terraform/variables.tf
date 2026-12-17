@@ -73,6 +73,29 @@ variable "minecraft_whitelist" {
   }
 }
 
+variable "telegram_group_id" {
+  description = "ID of the Telegram group that may use the bot (a negative number, in quotes). While empty, the bot ignores all commands and only logs its messages. Set in terraform.tfvars (gitignored)."
+  type        = string
+  default     = ""
+}
+
+variable "budget_email" {
+  description = "Address for the budget alert. Set in terraform.tfvars (gitignored)."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = can(regex("^[^@ ]+@[^@ ]+$", var.budget_email))
+    error_message = "Set budget_email in terraform.tfvars, so that somebody is told if the costs get out of hand."
+  }
+}
+
+variable "monthly_budget_usd" {
+  description = "Monthly AWS cost in US dollars, including tax, above which an email is sent. The default is a bit more than 20 hours of play (docs/billing.md)."
+  type        = number
+  default     = 25
+}
+
 variable "instance_type" {
   description = "EC2 instance type for the server (x86_64). Adjust task_memory when changing it."
   type        = string

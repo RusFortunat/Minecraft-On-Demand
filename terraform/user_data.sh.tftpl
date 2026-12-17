@@ -14,13 +14,19 @@ export AWS_REGION="${region}"
 
 log() { echo "world-volume: $*" | tee /dev/console; }
 
+# stop-server <reason>: stops the server and tells the Telegram group why. The
+# reason must not contain quotes.
 cat > /usr/local/bin/stop-server <<'EOF'
 #!/bin/bash
 set -e
-aws ecs update-service --region "${region}" --cluster "${cluster}" \
-  --service "${service}" --desired-count 0 --output text > /dev/null
-aws autoscaling set-desired-capacity --region "${region}" \
-  --auto-scaling-group-name "${asg}" --desired-capacity 0
+export AWS_REGION="${region}"
+aws ecs update-service --cluster "${cluster}" --service "${service}" \
+  --desired-count 0 --output text > /dev/null
+aws autoscaling set-desired-capacity --auto-scaling-group-name "${asg}" \
+  --desired-capacity 0
+aws lambda invoke --function-name "${bot}" --invocation-type Event \
+  --cli-binary-format raw-in-base64-out \
+  --payload "{\"notify\": \"ALARM: $1\"}" /dev/null > /dev/null || true
 EOF
 chmod +x /usr/local/bin/stop-server
 
@@ -29,7 +35,7 @@ fail() {
   log "setup failed at line $1, stopping the server"
   systemctl mask ecs || true
   for _ in 1 2 3 4 5; do
-    /usr/local/bin/stop-server && exit 1
+    /usr/local/bin/stop-server "the server could not start, because its world disk could not be set up (boot script, line $1)." && exit 1
     sleep 30
   done
   shutdown -h now
@@ -53,7 +59,7 @@ retry 5 10 dnf install -y -q awscli-2
 # Last line of defence for the bill: stops the server even if the watchdog
 # never runs. Repeats in case a call fails.
 systemd-run --unit=max-runtime --on-active="${hard_limit_hours}h" --on-unit-active=10min \
-  /usr/local/bin/stop-server
+  /usr/local/bin/stop-server "the server was still running after ${hard_limit_hours} hours, so the watchdog has failed. Stopping the server."
 
 token=$(curl -sf -X PUT http://169.254.169.254/latest/api/token \
   -H "X-aws-ec2-metadata-token-ttl-seconds: 300")

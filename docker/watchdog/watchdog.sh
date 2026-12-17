@@ -5,6 +5,7 @@
 #      - nobody has been online for SHUTDOWN_IDLE_MINUTES, or
 #      - it has not come up within STARTUP_TIMEOUT_MINUTES, or
 #      - the instance is up for MAX_RUNTIME_HOURS, even with players online.
+#   3. Tells the Telegram group when the server is up and why it stops.
 # Failed AWS calls are logged and retried at the next poll.
 set -euo pipefail
 
@@ -52,6 +53,25 @@ player_count() {
   echo "$count"
 }
 
+# Asks the Telegram bot (lambda/bot) to post something. A failure is only logged:
+# it must never get in the way of stopping the server. The payload must be JSON,
+# so texts must not contain quotes.
+tell_bot() {
+  [[ -n ${BOT_FUNCTION:-} ]] || return 0
+  timeout 10 aws lambda invoke --region "$AWS_REGION" --function-name "$BOT_FUNCTION" \
+    --invocation-type Event --cli-binary-format raw-in-base64-out \
+    --payload "$1" /dev/null >/dev/null || log "could not reach the bot"
+}
+
+# Posts a text, but the same one only once.
+last_notice=
+notify_once() {
+  [[ $1 != "$last_notice" ]] || return 0
+  last_notice=$1
+  tell_bot "{\"notify\": \"$1\"}"
+}
+
+# stop_server <reason for the log> <reason for the group>
 stop_server() {
   log "stopping the server: $1"
   # ECS stops this container too, so ignore SIGTERM until both calls are done.
@@ -63,8 +83,10 @@ stop_server() {
     aws autoscaling set-desired-capacity --region "$AWS_REGION" \
       --auto-scaling-group-name "$ASG_NAME" --desired-capacity 0 ||
       log "could not scale in the instance; the capacity provider will do it"
+    notify_once "$2"
   else
     log "could not stop the ECS service; will retry"
+    notify_once "ALARM: the watchdog cannot stop the server, so it keeps costing money. It tries again every $POLL_SECONDS seconds."
   fi
   trap 'exit 0' TERM
 }
@@ -90,6 +112,7 @@ while true; do
       ready=true
       last_active=$(now)
       log "server is up after $((last_active - started))s"
+      tell_bot '{"event": "up"}'
     fi
     if [[ $count != "$last_count" ]]; then
       log "players online: $count"
@@ -102,11 +125,14 @@ while true; do
 
   t=$(now)
   if (($(instance_uptime) >= RUNTIME_LIMIT)); then
-    stop_server "maximum runtime reached"
+    stop_server "maximum runtime reached" \
+      "Stopping the server: it has been running for $((RUNTIME_LIMIT / 3600)) hours, which is the limit. Send /start to play on."
   elif $ready && ((t - last_active >= IDLE_LIMIT)); then
-    stop_server "no players for $(((t - last_active) / 60)) min"
+    stop_server "no players for $(((t - last_active) / 60)) min" \
+      "Stopping the server: nobody has been online for $((IDLE_LIMIT / 60)) minutes."
   elif ! $ready && ((t - started >= STARTUP_LIMIT)); then
-    stop_server "it did not start within $((STARTUP_LIMIT / 60)) min"
+    stop_server "it did not start within $((STARTUP_LIMIT / 60)) min" \
+      "ALARM: Minecraft did not come up within $((STARTUP_LIMIT / 60)) minutes. Stopping the server."
   fi
 
   pause
