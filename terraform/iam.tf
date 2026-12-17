@@ -54,7 +54,8 @@ resource "aws_iam_role_policy_attachment" "ecs_execution" {
 
 # --- ECS task role ----------------------------------------------------------
 # Credentials the containers run with. Every container in the task shares it,
-# so keep it minimal. The watchdog's DNS/ECS permissions are added in #7.
+# so keep it minimal: the world data, plus what the watchdog needs to update
+# this one DNS record and to stop this one server.
 resource "aws_iam_role" "ecs_task" {
   name               = "${var.project_name}-ecs-task"
   assume_role_policy = data.aws_iam_policy_document.ecs_tasks_assume.json
@@ -74,6 +75,42 @@ data "aws_iam_policy_document" "ecs_task" {
       variable = "elasticfilesystem:AccessPointArn"
       values   = [aws_efs_access_point.minecraft.arn]
     }
+  }
+
+  statement {
+    sid       = "UpdateServerDnsRecord"
+    actions   = ["route53:ChangeResourceRecordSets"]
+    resources = [data.aws_route53_zone.main.arn]
+
+    condition {
+      test     = "ForAllValues:StringEquals"
+      variable = "route53:ChangeResourceRecordSetsNormalizedRecordNames"
+      values   = [local.server_hostname]
+    }
+
+    condition {
+      test     = "ForAllValues:StringEquals"
+      variable = "route53:ChangeResourceRecordSetsRecordTypes"
+      values   = ["A"]
+    }
+
+    condition {
+      test     = "ForAllValues:StringEquals"
+      variable = "route53:ChangeResourceRecordSetsActions"
+      values   = ["UPSERT"]
+    }
+  }
+
+  statement {
+    sid       = "StopService"
+    actions   = ["ecs:UpdateService"]
+    resources = [aws_ecs_service.minecraft.id]
+  }
+
+  statement {
+    sid       = "RemoveInstance"
+    actions   = ["autoscaling:SetDesiredCapacity"]
+    resources = [aws_autoscaling_group.minecraft.arn]
   }
 }
 

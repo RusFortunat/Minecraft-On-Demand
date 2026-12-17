@@ -15,18 +15,18 @@ Player ──DNS lookup mc.example.com──▶ Route 53
                                    ┌──────────────────────────┴───────┐
                                    │ EC2 instance (m8azn.xlarge)      │
                                    │ ECS task, host networking        │
-                                   │  ├─ minecraft (itzg image) ◀─ EFS│
+                                   │  ├─ minecraft (itzg image) <─ EFS│
                                    │  └─ watchdog: sets DNS A record, │
                                    │     scales to 0 when idle        │
                                    └──────────────────────────────────┘
 ```
 
-The Lambda, DNS and watchdog parts are planned (issues #7, #8, #9).
+Query logging and the Lambda are planned (issues #8, #9).
 
 ## Why EC2
 
 Minecraft's main loop is mostly single-threaded, so clock speed matters most.
-Fargate cannot select the CPU; `m8azn.xlarge` has 4 cores at 5 GHz.
+Fargate cannot select the CPU; `m8azn.xlarge` has 4 cores that run at up to 5 GHz.
 
 ## Start and stop
 
@@ -34,8 +34,17 @@ Fargate cannot select the CPU; `m8azn.xlarge` has 4 cores at 5 GHz.
   capacity provider raises the Auto Scaling group from 0 to 1. The instance boots,
   joins the cluster and runs the task. The first connection attempt fails while this
   happens; the player reconnects once DNS points at the new instance's public IP.
-- **Stop:** the service goes to 0 and the server saves the world to EFS. The capacity
-  provider removes the empty instance about 15 minutes later.
+- **Stop:** the watchdog sets the service and the Auto Scaling group to 0. The server
+  saves the world to EFS, then the instance is terminated. If the service is stopped
+  by hand, the capacity provider removes the instance about 15 minutes later.
+
+The watchdog stops the server when:
+
+| Condition | Default | Setting |
+|---|---|---|
+| Nobody is online | 10 min | `shutdown_idle_minutes` |
+| The server does not come up | 15 min | `STARTUP_TIMEOUT_MINUTES` in `watchdog.sh` |
+| The instance has been up too long, even with players online | 12 h | `max_runtime_hours` |
 
 While the server is off, only storage (EFS and its backups) and small fixed items
 such as the hosted zone are billed.

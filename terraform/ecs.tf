@@ -24,6 +24,19 @@ locals {
     # The EFS access point already enforces uid/gid 1000.
     SKIP_CHOWN_DATA = "true"
   })
+
+  ecs_service_name = "minecraft"
+
+  watchdog_env = {
+    AWS_REGION            = var.aws_region
+    ECS_CLUSTER           = aws_ecs_cluster.main.name
+    ECS_SERVICE           = local.ecs_service_name
+    ASG_NAME              = aws_autoscaling_group.minecraft.name
+    HOSTED_ZONE_ID        = data.aws_route53_zone.main.zone_id
+    SERVER_HOSTNAME       = local.server_hostname
+    SHUTDOWN_IDLE_MINUTES = tostring(var.shutdown_idle_minutes)
+    MAX_RUNTIME_HOURS     = tostring(var.max_runtime_hours)
+  }
 }
 
 resource "aws_ecs_cluster" "main" {
@@ -93,11 +106,32 @@ resource "aws_ecs_task_definition" "minecraft" {
         }
       }
     },
+    {
+      name  = "watchdog"
+      image = "${aws_ecr_repository.watchdog.repository_url}:latest"
+
+      # If the watchdog dies, restart the whole task: a server without it
+      # would never shut down and keep costing money.
+      essential = true
+
+      environment = [
+        for k, v in local.watchdog_env : { name = k, value = v }
+      ]
+
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          awslogs-group         = aws_cloudwatch_log_group.minecraft.name
+          awslogs-region        = var.aws_region
+          awslogs-stream-prefix = "watchdog"
+        }
+      }
+    },
   ])
 }
 
 resource "aws_ecs_service" "minecraft" {
-  name            = "minecraft"
+  name            = local.ecs_service_name
   cluster         = aws_ecs_cluster.main.id
   task_definition = aws_ecs_task_definition.minecraft.arn
   desired_count   = 0
