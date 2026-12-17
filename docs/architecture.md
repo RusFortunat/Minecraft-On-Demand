@@ -14,7 +14,7 @@ small fixed items. See [billing.md](billing.md) for what that costs.
 2. The bot Lambda switches the ECS service on.
 3. Auto Scaling launches the EC2 instance, which runs the watchdog and Minecraft.
 4. The watchdog updates the DNS record in Route 53 and tells the group when the server is up.
-5. Players join. The world is loaded from EFS and saved back to it.
+5. Players join. The world is on an EBS volume that stays when the instance is removed.
 6. When nobody is online, the watchdog switches everything off again.
 
 The details are in [Start sequence](#start-sequence) and [Stop sequence](#stop-sequence).
@@ -36,19 +36,20 @@ The bot has two more commands, which take the same path through the Lambda:
 | EC2 instance | Runs the task | Fast CPU, see [Why EC2](#why-ec2) |
 | `minecraft` container | The game server. Only whitelisted accounts can join | |
 | `watchdog` container | Updates DNS, counts players, stops the server | Makes sure the server does not keep running and costing money |
-| EFS | Stores the world, with daily backups kept for 35 days | The instance and its disk are deleted after every session |
+| EBS volume (gp3, 50 GB) | Stores the world on an SSD, see [Storage and backups](#storage-and-backups) | The instance and its own disk are deleted after every session |
 | Route 53 | Maps the server's name to its current IP address | The IP address changes on every start |
 | ECR | Stores the watchdog image | The instance pulls it on every start |
 | CloudWatch Logs | Logs of both containers, kept for 7 days | Shows what happened after the instance is gone |
 
-Everything runs in eu-central-1 except Route 53, which is a global service.
+Everything runs in eu-central-1 except Route 53, which is a global service. The instance
+and the world volume are in one availability zone, because a volume can only be used in
+its own zone.
 
 ### Network access
 
 The task uses host networking, so players connect straight to the instance's public
 IP address. Only the game port (TCP 25565) is open, to everyone; there is no SSH.
-Players are controlled by the whitelist, which goes by Minecraft account. EFS
-accepts connections only from the instance, encrypted.
+Players are controlled by the whitelist, which goes by Minecraft account.
 
 ### Why EC2
 
@@ -61,10 +62,11 @@ Fargate cannot select the CPU; `m8azn.xlarge` has 4 cores that run at up to 5 GH
 2. The Lambda sets the ECS service to 1 and replies that the server is starting.
 3. No instance can hold the task, so the capacity provider raises the Auto Scaling
    group from 0 to 1.
-4. The instance boots, joins the ECS cluster, pulls both images and starts the task.
-5. The watchdog points the DNS record at the instance's public IP address. The
+4. The instance boots and mounts the world volume. Only then does it join the ECS
+   cluster, so Minecraft can never start without its world.
+5. ECS pulls both images and starts the task. Minecraft loads the world.
+6. The watchdog points the DNS record at the instance's public IP address. The
    record's lifetime is 30 seconds, so players get the new address quickly.
-6. Minecraft loads the world from EFS.
 7. The watchdog sees the server answer and posts "Server is up" in the group. The
    idle countdown starts now, so a slow start does not use up the time to join.
 
@@ -81,11 +83,58 @@ The watchdog checks the server every 30 seconds and stops it when:
 | The instance has been up too long, even with players online | 12 h | `max_runtime_hours` |
 
 1. The watchdog sets the ECS service and the Auto Scaling group to 0.
-2. ECS tells Minecraft to stop. It gets up to 120 seconds to save the world to EFS.
-3. The instance is held back until the task has stopped, then it is terminated and
-   its disk is deleted.
+2. ECS tells Minecraft to stop. It gets up to 120 seconds to save the world.
+3. The instance is held back until the task has stopped. Then it is terminated, its own
+   disk is deleted, and the world volume is free for the next start.
 
 `/stop` does the same, but is refused while people are playing.
+
+## Storage and backups
+
+The world is on an encrypted gp3 volume, an SSD with an NVMe interface (3,000 IOPS,
+125 MB/s). Terraform refuses to destroy it.
+
+**More space:** increase `world_volume_size` and run `terraform apply`. The extra space is
+used from the next start. A volume can never be made smaller.
+
+**Backups:** every Monday at 10:00 UTC (`backup_schedule`) a small temporary instance:
+
+1. Waits until the server is off, so the world is completely saved and nobody is
+   interrupted.
+2. Takes a snapshot of the volume. The server can be started again right away.
+3. Restores the snapshot to a temporary volume and reads every chunk and player file on
+   it. This also proves that the backup can be restored.
+4. If nothing is damaged, marks the snapshot `Check=ok` and keeps the newest two of those
+   (`backup_count`). Otherwise marks it `Check=failed` and leaves the good ones alone.
+5. Deletes the temporary volume and itself.
+
+The result is written to the CloudWatch log group, in a stream named `backup/<date>`. The
+check finds damaged files, not unwanted changes such as a destroyed building or blocks
+removed by a mod update.
+
+**Restoring a snapshot** (stop the server first). It creates a new volume and keeps the old
+one, so nothing is lost if you pick the wrong day:
+
+```sh
+# 1. find the snapshot
+aws ec2 describe-snapshots --region eu-central-1 --owner-ids self \
+  --filters Name=tag:Backup,Values=minecraft-on-demand-world Name=tag:Check,Values=ok \
+  --query 'sort_by(Snapshots,&StartTime)[].[SnapshotId,StartTime]' --output text
+
+# 2. create a volume from it; prints the new volume ID
+aws ec2 create-volume --region eu-central-1 --availability-zone eu-central-1a \
+  --volume-type gp3 --snapshot-id <snapshot-id> --query VolumeId --output text
+
+# 3. make Terraform use the new volume
+cd terraform
+terraform output world_volume_id   # note the old volume ID
+terraform state rm aws_ebs_volume.world
+terraform import aws_ebs_volume.world <new-volume-id>
+terraform apply
+```
+
+When the restored world is fine, delete the old volume in the AWS console. It is billed
+until then.
 
 ## When something fails
 
@@ -93,15 +142,18 @@ The watchdog checks the server every 30 seconds and stops it when:
 |---|---|---|
 | Minecraft crashes | ECS restarts the task. Changes since the last autosave are lost | 12 h limit; it counts from instance boot, so restarts do not reset it |
 | Minecraft never comes up | The watchdog stops the server | 15 min limit |
+| The world volume cannot be attached or mounted | Minecraft is not started; the instance stops the server itself. An unexpected file system is never overwritten | It gives up after about 10 min |
+| A backup fails or finds damage | The last good backups are kept. Nobody is notified yet; alarms are planned with the bot (#9) | The backup instance terminates itself after 16 hours at most |
 | The watchdog crashes | ECS restarts the whole task, which disconnects players | 12 h limit, once the watchdog runs again |
 | An AWS call by the watchdog fails | It is logged and retried after 30 seconds | Retries until it works |
 | The instance fails | The Auto Scaling group replaces it and ECS starts the task again | The limits above, counted from the new boot |
-| AWS has no free `m8azn.xlarge` | The server does not start; AWS keeps trying in two zones | No instance, so no instance cost |
+| AWS has no free `m8azn.xlarge` | The server does not start; AWS keeps trying in the volume's zone | No instance, so no instance cost |
 | The bot or Telegram is down | A running server is not affected | The watchdog does not depend on the bot |
-| The watchdog image is missing or cannot start | The task never runs properly and **nothing stops the instance** | **Nothing automatic.** Stop it by hand |
+| The watchdog image is missing or cannot start | The task never runs properly | 13 h limit: a timer on the instance, separate from the watchdog, stops the server |
 
 The last case is why the watchdog image must be pushed before the first start (see the
-[README](../README.md#watchdog-image)). A budget alert would also catch it.
+[README](../README.md#watchdog-image)). The timer runs one hour after
+`max_runtime_hours`, so it only acts if the watchdog did not.
 
 ## Start and stop by hand
 

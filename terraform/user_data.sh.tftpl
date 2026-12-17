@@ -1,0 +1,109 @@
+#!/bin/bash
+# Runs once, on the instance's first boot: attaches and mounts the world volume,
+# then lets the ECS agent join the cluster. The agent starts only after this
+# script has ended, so Minecraft can never run without its world. If a step
+# fails, the server is stopped instead of leaving an idle instance running.
+#
+# Terraform fills in the dollar-brace placeholders (see ec2.tf), so shell
+# variables are written without braces here.
+set -Eeuo pipefail
+
+volume_id="${volume_id}"
+mount_point="${mount_point}"
+export AWS_REGION="${region}"
+
+log() { echo "world-volume: $*" | tee /dev/console; }
+
+cat > /usr/local/bin/stop-server <<'EOF'
+#!/bin/bash
+set -e
+aws ecs update-service --region "${region}" --cluster "${cluster}" \
+  --service "${service}" --desired-count 0 --output text > /dev/null
+aws autoscaling set-desired-capacity --region "${region}" \
+  --auto-scaling-group-name "${asg}" --desired-capacity 0
+EOF
+chmod +x /usr/local/bin/stop-server
+
+fail() {
+  trap - ERR
+  log "setup failed at line $1, stopping the server"
+  systemctl mask ecs || true
+  for _ in 1 2 3 4 5; do
+    /usr/local/bin/stop-server && exit 1
+    sleep 30
+  done
+  shutdown -h now
+  exit 1
+}
+trap 'fail $LINENO' ERR
+
+# retry <attempts> <seconds between> <command...>
+retry() {
+  local n=$1 pause=$2
+  shift 2
+  until "$@"; do
+    n=$((n - 1))
+    [ "$n" -gt 0 ] || return 1
+    sleep "$pause"
+  done
+}
+
+retry 5 10 dnf install -y -q awscli-2
+
+# Last line of defence for the bill: stops the server even if the watchdog
+# never runs. Repeats in case a call fails.
+systemd-run --unit=max-runtime --on-active="${hard_limit_hours}h" --on-unit-active=10min \
+  /usr/local/bin/stop-server
+
+token=$(curl -sf -X PUT http://169.254.169.254/latest/api/token \
+  -H "X-aws-ec2-metadata-token-ttl-seconds: 300")
+instance_id=$(curl -sf -H "X-aws-ec2-metadata-token: $token" \
+  http://169.254.169.254/latest/meta-data/instance-id)
+
+# Up to 10 minutes: a previous instance may still be shutting down and holding
+# the volume.
+retry 60 10 aws ec2 attach-volume --volume-id "$volume_id" \
+  --instance-id "$instance_id" --device /dev/sdf --output text
+
+# The kernel picks the NVMe device name, so find the disk by its serial number,
+# which is the volume ID without the dash.
+serial=$(echo "$volume_id" | tr -d -)
+find_device() {
+  device=$(lsblk -dno PATH,SERIAL | awk -v s="$serial" '$2 == s { print $1 }')
+  [ -n "$device" ]
+}
+retry 60 2 find_device
+
+# Create a file system only on a disk that is certainly empty. blkid exits with 2
+# when it finds nothing; mkfs.xfs also refuses if it sees existing data.
+status=0
+fstype=$(blkid -p -o value -s TYPE "$device") || status=$?
+if [ "$status" -eq 2 ]; then
+  log "$volume_id is empty, creating a file system"
+  mkfs.xfs -q "$device"
+elif [ "$status" -ne 0 ] || [ "$fstype" != xfs ]; then
+  log "$volume_id has unexpected content (blkid status $status, type '$fstype')"
+  false
+fi
+
+# In fstab, and required by Docker and ECS, so that the same guarantee holds
+# after a reboot, and the volume is unmounted only after both have stopped.
+mkdir -p "$mount_point"
+uuid=$(blkid -p -o value -s UUID "$device")
+echo "UUID=$uuid $mount_point xfs defaults,noatime,nofail 0 0" >> /etc/fstab
+for unit in docker ecs; do
+  mkdir -p "/etc/systemd/system/$unit.service.d"
+  printf '[Unit]\nRequiresMountsFor=%s\n' "$mount_point" \
+    > "/etc/systemd/system/$unit.service.d/world.conf"
+done
+systemctl daemon-reload
+mountpoint -q "$mount_point" || mount "$mount_point"
+
+# Use the extra space if the volume was enlarged.
+xfs_growfs "$mount_point" > /dev/null
+
+# The server runs as uid/gid 1000 in the container.
+install -d -o 1000 -g 1000 "$mount_point/data"
+log "mounted $volume_id, $(df -h --output=avail "$mount_point" | tail -1 | tr -d ' ') free"
+
+echo "ECS_CLUSTER=${cluster}" >> /etc/ecs/ecs.config

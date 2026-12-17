@@ -2,20 +2,16 @@ output "vpc_id" {
   value = aws_vpc.main.id
 }
 
-output "public_subnet_ids" {
-  value = aws_subnet.public[*].id
+output "public_subnet_id" {
+  value = aws_subnet.public.id
 }
 
 output "minecraft_security_group_id" {
   value = aws_security_group.minecraft.id
 }
 
-output "efs_file_system_id" {
-  value = aws_efs_file_system.minecraft.id
-}
-
-output "efs_access_point_id" {
-  value = aws_efs_access_point.minecraft.id
+output "world_volume_id" {
+  value = aws_ebs_volume.world.id
 }
 
 output "ecs_cluster_name" {

@@ -36,7 +36,7 @@
     <text x="650" y="126">ECS + Auto Scaling</text>
     <text x="505" y="321">Watchdog</text>
     <text x="505" y="416">Minecraft server</text>
-    <text x="860" y="416">EFS</text>
+    <text x="860" y="416">EBS volume</text>
     <text x="105" y="416">Players</text>
   </g>
   <g text-anchor="middle" font-size="12" fill="#4b5563">
@@ -45,7 +45,7 @@
     <text x="650" y="147">0 or 1 instance</text>
     <text x="505" y="341">updates DNS, counts players, stops when idle</text>
     <text x="505" y="436">port 25565, whitelisted accounts only</text>
-    <text x="860" y="436">saved world</text>
+    <text x="860" y="436">the saved world</text>
     <text x="105" y="437">mc.example.com</text>
   </g>
 
