@@ -5,13 +5,13 @@ On-demand Minecraft server on AWS. The server runs on ECS with an EC2 instance
 started from a Telegram group (planned, #23) and stops by itself when nobody is online.
 
 - [Architecture](docs/architecture.md): how it works, start and stop, failure cases
-- [Billing](docs/billing.md): what it costs, about $8 to $15 a month for 10 to 20 hours of play
+- [Billing](docs/billing.md): what it costs, about $14 to $21 a month for 10 to 20 hours of play
 
 ## Layout
 
 | Path | Purpose |
 |---|---|
-| `terraform/` | All AWS infrastructure (network, EFS, EC2, ECS, Route 53, Lambda, IAM) |
+| `terraform/` | All AWS infrastructure (network, EBS, EC2, ECS, Route 53, Lambda, IAM) |
 | `terraform/bootstrap/` | One-time setup of the S3 bucket that holds Terraform state |
 | `terraform/backends/` | Per-environment backend config (`staging`, `prod`) |
 | `lambda/launcher/` | Draft of the Lambda that starts the server; becomes the Telegram bot (#9) |

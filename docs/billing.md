@@ -10,11 +10,11 @@ API on 2026-12-17. They exclude tax unless stated; "with VAT" adds 19%.
 
 | Play time per month | Without VAT | With VAT |
 |---|---|---|
-| 0 hours (server never started) | $1.24 | $1.48 |
-| 10 hours | $6.99 | **$8.32** |
-| 20 hours | $12.74 | **$15.16** |
+| 0 hours (server never started) | $6.22 | $7.40 |
+| 10 hours | $11.97 | **$14.24** |
+| 20 hours | $17.72 | **$21.08** |
 
-This assumes 2-hour sessions and a 1 GB world. Play time is how long the server is in use,
+This assumes 2-hour sessions, a 50 GB volume and 10 GB of stored backups. Play time is how long the server is in use,
 not the sum over all players: five friends playing together for two hours is two hours.
 
 ## While the server runs
@@ -25,7 +25,7 @@ Billed per second, from the moment the instance starts until it is terminated.
 |---|---|---|
 | EC2 `m8azn.xlarge` | $0.49466 per hour | $0.4947 |
 | Public IPv4 address | $0.005 per hour | $0.0050 |
-| 30 GB gp3 disk | $0.0952 per GB-month | $0.0039 |
+| The instance's own 30 GB gp3 disk | $0.0952 per GB-month | $0.0039 |
 | **Total** | | **$0.5036** ($0.60 with VAT) |
 
 ### Per session
@@ -53,16 +53,28 @@ Billed all month, whether anyone plays or not.
 
 | Resource | Price | Assumed use | Per month |
 |---|---|---|---|
+| World volume (EBS gp3) | $0.0952 per GB-month | 50 GB | $4.76 |
+| World backups (EBS snapshots) | $0.054 per GB-month | 10 GB | $0.54 |
+| Weekly backup job (`t3.small` and a temporary 50 GB volume) | about $0.04 per hour | 1 hour a week | $0.16 |
 | Route 53 hosted zone | $0.50 per month | 1 zone | $0.50 |
-| EFS Standard storage | $0.36 per GB-month | 1 GB | $0.36 |
 | Domain (`.click`) | $3.00 per year | 1 domain | $0.25 |
-| EFS backups | $0.06 per GB-month | 2 GB | $0.12 |
 | ECR image storage | $0.10 per GB-month | 0.06 GB | $0.01 |
 | Terraform state in S3 | $0.0245 per GB-month | a few KB | $0.00 |
-| **Total** | | | **$1.24** ($1.48 with VAT) |
+| **Total** | | | **$6.22** ($7.40 with VAT) |
 
-The world grows as players explore. Each extra GB adds $0.36 a month for storage, plus
-$0.06 for its first backup. Later backups add only what changed, kept for 35 days.
+The volume is billed for its full size, however little of it is used. Backups are billed
+for what they store: one full copy of the used space, plus what changed between the two
+weekly backups. If the server is running when the backup is due, the job waits for it,
+which costs $0.03 per hour.
+
+### A larger volume
+
+Total per month with VAT:
+
+| Volume | Stored backups | 0 hours | 10 hours | 20 hours |
+|---|---|---|---|---|
+| 50 GB (current) | 10 GB | $7.40 | $14.24 | $21.08 |
+| 100 GB | 20 GB | $13.74 | $20.59 | $27.43 |
 
 ## Usage-based costs
 
@@ -85,11 +97,11 @@ ECS itself is free; only the instance it uses is billed.
 | Case | Without VAT | With VAT |
 |---|---|---|
 | Runs until the watchdog's 12-hour limit | $6.04 | $7.19 |
-| Runs a whole month because the watchdog never worked | $368 | $437 |
+| Runs until the instance's own 13-hour limit, because the watchdog never worked | $6.55 | $7.79 |
+| Runs a whole month because both limits failed | $368 | $437 |
 
-The second case needs the watchdog to be missing altogether, see
-[When something fails](architecture.md#when-something-fails). No budget alert is set up
-yet. One would send an email but not stop the server, and AWS cost data can be several
+See [When something fails](architecture.md#when-something-fails). No budget alert is set
+up yet. One would send an email but not stop the server, and AWS cost data can be several
 hours old.
 
 ## Cheaper instance types
@@ -98,9 +110,9 @@ Total per month under the same assumptions, with VAT:
 
 | Instance | CPU | Memory | Per hour, without VAT | 10 hours | 20 hours |
 |---|---|---|---|---|---|
-| `m8azn.xlarge` (current) | 4 cores, up to 5 GHz | 16 GB | $0.4947 | $8.32 | $15.16 |
-| `m8a.xlarge` | 4 cores, up to 4.5 GHz | 16 GB | $0.2916 | $5.56 | $9.64 |
-| `m8azn.large` | 2 cores, up to 5 GHz | 8 GB | $0.2473 | $4.96 | $8.44 |
+| `m8azn.xlarge` (current) | 4 cores, up to 5 GHz | 16 GB | $0.4947 | $14.24 | $21.08 |
+| `m8a.xlarge` | 4 cores, up to 4.5 GHz | 16 GB | $0.2916 | $11.48 | $15.57 |
+| `m8azn.large` | 2 cores, up to 5 GHz | 8 GB | $0.2473 | $10.88 | $14.36 |
 
 To switch, set `instance_type`, and for `m8azn.large` also lower `task_memory` to fit 8 GB.
 

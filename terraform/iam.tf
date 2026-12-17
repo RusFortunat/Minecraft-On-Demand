@@ -12,8 +12,25 @@ data "aws_iam_policy_document" "ecs_tasks_assume" {
   }
 }
 
+# --- Stopping the server ----------------------------------------------------
+# Shared by the watchdog and the instance's boot script.
+data "aws_iam_policy_document" "stop_server" {
+  statement {
+    sid       = "StopService"
+    actions   = ["ecs:UpdateService"]
+    resources = [aws_ecs_service.minecraft.id]
+  }
+
+  statement {
+    sid       = "RemoveInstance"
+    actions   = ["autoscaling:SetDesiredCapacity"]
+    resources = [aws_autoscaling_group.minecraft.arn]
+  }
+}
+
 # --- EC2 instance role ------------------------------------------------------
-# Used by the ECS agent on the host to join the cluster and run tasks.
+# Used by the ECS agent on the host to join the cluster and run tasks, and by
+# the boot script to attach the world volume.
 data "aws_iam_policy_document" "ec2_assume" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -35,6 +52,37 @@ resource "aws_iam_role_policy_attachment" "ecs_instance" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonEC2ContainerServiceforEC2Role"
 }
 
+data "aws_caller_identity" "current" {}
+
+# Only the world volume, and only to this project's instances.
+data "aws_iam_policy_document" "ecs_instance" {
+  source_policy_documents = [data.aws_iam_policy_document.stop_server.json]
+
+  statement {
+    sid       = "AttachWorldVolume"
+    actions   = ["ec2:AttachVolume"]
+    resources = [aws_ebs_volume.world.arn]
+  }
+
+  statement {
+    sid       = "AttachToOwnInstances"
+    actions   = ["ec2:AttachVolume"]
+    resources = ["arn:aws:ec2:${var.aws_region}:${data.aws_caller_identity.current.account_id}:instance/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Project"
+      values   = [var.project_name]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "ecs_instance" {
+  name   = "minecraft-instance"
+  role   = aws_iam_role.ecs_instance.id
+  policy = data.aws_iam_policy_document.ecs_instance.json
+}
+
 resource "aws_iam_instance_profile" "ecs_instance" {
   name = "${var.project_name}-ecs-instance"
   role = aws_iam_role.ecs_instance.name
@@ -54,28 +102,15 @@ resource "aws_iam_role_policy_attachment" "ecs_execution" {
 
 # --- ECS task role ----------------------------------------------------------
 # Credentials the containers run with. Every container in the task shares it,
-# so keep it minimal: the world data, plus what the watchdog needs to update
-# this one DNS record and to stop this one server.
+# so keep it minimal: what the watchdog needs to update this one DNS record and
+# to stop this one server.
 resource "aws_iam_role" "ecs_task" {
   name               = "${var.project_name}-ecs-task"
   assume_role_policy = data.aws_iam_policy_document.ecs_tasks_assume.json
 }
 
 data "aws_iam_policy_document" "ecs_task" {
-  statement {
-    sid = "MountWorldData"
-    actions = [
-      "elasticfilesystem:ClientMount",
-      "elasticfilesystem:ClientWrite",
-    ]
-    resources = [aws_efs_file_system.minecraft.arn]
-
-    condition {
-      test     = "StringEquals"
-      variable = "elasticfilesystem:AccessPointArn"
-      values   = [aws_efs_access_point.minecraft.arn]
-    }
-  }
+  source_policy_documents = [data.aws_iam_policy_document.stop_server.json]
 
   statement {
     sid       = "UpdateServerDnsRecord"
@@ -100,18 +135,6 @@ data "aws_iam_policy_document" "ecs_task" {
       values   = ["UPSERT"]
     }
   }
-
-  statement {
-    sid       = "StopService"
-    actions   = ["ecs:UpdateService"]
-    resources = [aws_ecs_service.minecraft.id]
-  }
-
-  statement {
-    sid       = "RemoveInstance"
-    actions   = ["autoscaling:SetDesiredCapacity"]
-    resources = [aws_autoscaling_group.minecraft.arn]
-  }
 }
 
 resource "aws_iam_role_policy" "ecs_task" {
@@ -120,49 +143,177 @@ resource "aws_iam_role_policy" "ecs_task" {
   policy = data.aws_iam_policy_document.ecs_task.json
 }
 
-# --- EFS file system policy -------------------------------------------------
-# Clients may mount and write only through a mount target, never as root,
-# and only over TLS. Attached to the file system in efs.tf.
-data "aws_iam_policy_document" "efs" {
+# --- Backup instance role ---------------------------------------------------
+# Used by the weekly backup instance (backup.tf). It reads the world only through
+# snapshots, and can change or delete only this project's snapshots and its own
+# temporary volume, never the world volume.
+locals {
+  ec2_arn       = "arn:aws:ec2:${var.aws_region}:${data.aws_caller_identity.current.account_id}"
+  snapshot_arns = "arn:aws:ec2:${var.aws_region}::snapshot/*"
+}
+
+resource "aws_iam_role" "backup" {
+  name               = "${var.project_name}-backup"
+  assume_role_policy = data.aws_iam_policy_document.ec2_assume.json
+}
+
+data "aws_iam_policy_document" "backup" {
   statement {
-    sid    = "AllowMountViaMountTarget"
-    effect = "Allow"
+    sid       = "Describe"
+    actions   = ["ec2:DescribeSnapshots", "ec2:DescribeVolumes"]
+    resources = ["*"] # these actions don't support anything narrower
+  }
 
-    principals {
-      type        = "AWS"
-      identifiers = ["*"]
-    }
+  statement {
+    sid       = "SnapshotWorldVolume"
+    actions   = ["ec2:CreateSnapshot"]
+    resources = [aws_ebs_volume.world.arn]
+  }
 
-    actions = [
-      "elasticfilesystem:ClientMount",
-      "elasticfilesystem:ClientWrite",
-    ]
-
-    resources = [aws_efs_file_system.minecraft.arn]
+  statement {
+    sid       = "CreateTaggedSnapshot"
+    actions   = ["ec2:CreateSnapshot"]
+    resources = [local.snapshot_arns]
 
     condition {
-      test     = "Bool"
-      variable = "elasticfilesystem:AccessedViaMountTarget"
-      values   = ["true"]
+      test     = "StringEquals"
+      variable = "aws:RequestTag/Backup"
+      values   = [local.backup_name]
     }
   }
 
   statement {
-    sid    = "DenyInsecureTransport"
-    effect = "Deny"
-
-    principals {
-      type        = "AWS"
-      identifiers = ["*"]
-    }
-
-    actions   = ["*"]
-    resources = [aws_efs_file_system.minecraft.arn]
+    sid       = "RestoreOwnSnapshots"
+    actions   = ["ec2:CreateVolume"]
+    resources = [local.snapshot_arns]
 
     condition {
-      test     = "Bool"
-      variable = "aws:SecureTransport"
-      values   = ["false"]
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Backup"
+      values   = [local.backup_name]
     }
   }
+
+  statement {
+    sid       = "CreateTemporaryVolume"
+    actions   = ["ec2:CreateVolume"]
+    resources = ["${local.ec2_arn}:volume/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/Name"
+      values   = ["${local.backup_name}-check"]
+    }
+  }
+
+  statement {
+    sid       = "TagOnCreation"
+    actions   = ["ec2:CreateTags"]
+    resources = [local.snapshot_arns, "${local.ec2_arn}:volume/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "ec2:CreateAction"
+      values   = ["CreateSnapshot", "CreateVolume"]
+    }
+  }
+
+  statement {
+    sid       = "MarkAndDeleteOwnSnapshots"
+    actions   = ["ec2:CreateTags", "ec2:DeleteSnapshot"]
+    resources = [local.snapshot_arns]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Backup"
+      values   = [local.backup_name]
+    }
+  }
+
+  # The temporary volume and the backup instance itself, by their Name tags.
+  statement {
+    sid       = "UseTemporaryVolume"
+    actions   = ["ec2:AttachVolume", "ec2:DeleteVolume", "ec2:ModifyInstanceAttribute"]
+    resources = ["${local.ec2_arn}:volume/*", "${local.ec2_arn}:instance/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Name"
+      values   = ["${local.backup_name}-check", "${var.project_name}-backup"]
+    }
+  }
+
+  statement {
+    sid       = "WriteResultToLog"
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.minecraft.arn}:*"]
+  }
+}
+
+resource "aws_iam_role_policy" "backup" {
+  name   = "minecraft-backup"
+  role   = aws_iam_role.backup.id
+  policy = data.aws_iam_policy_document.backup.json
+}
+
+resource "aws_iam_instance_profile" "backup" {
+  name = "${var.project_name}-backup"
+  role = aws_iam_role.backup.name
+}
+
+# --- Backup schedule role ---------------------------------------------------
+# Lets EventBridge Scheduler start the backup instance from its launch template,
+# and nothing else.
+data "aws_iam_policy_document" "scheduler_assume" {
+  statement {
+    actions = ["sts:AssumeRole"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["scheduler.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "backup_schedule" {
+  name               = "${var.project_name}-backup-schedule"
+  assume_role_policy = data.aws_iam_policy_document.scheduler_assume.json
+}
+
+data "aws_iam_policy_document" "backup_schedule" {
+  statement {
+    sid       = "LaunchFromTemplate"
+    actions   = ["ec2:RunInstances"]
+    resources = ["*"]
+
+    condition {
+      test     = "ArnLike"
+      variable = "ec2:LaunchTemplate"
+      values   = [aws_launch_template.backup.arn]
+    }
+  }
+
+  statement {
+    sid       = "TagOnLaunch"
+    actions   = ["ec2:CreateTags"]
+    resources = ["${local.ec2_arn}:instance/*", "${local.ec2_arn}:volume/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "ec2:CreateAction"
+      values   = ["RunInstances"]
+    }
+  }
+
+  statement {
+    sid       = "PassInstanceRole"
+    actions   = ["iam:PassRole"]
+    resources = [aws_iam_role.backup.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "backup_schedule" {
+  name   = "start-backup-instance"
+  role   = aws_iam_role.backup_schedule.id
+  policy = data.aws_iam_policy_document.backup_schedule.json
 }

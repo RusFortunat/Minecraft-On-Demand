@@ -5,13 +5,42 @@ variable "project_name" {
 }
 
 variable "aws_region" {
-  description = "Region where the ECS cluster and EFS run"
+  description = "Region where the server runs"
   type        = string
   default     = "eu-central-1"
 }
 
+variable "availability_zone" {
+  description = "Zone for the instance and the world volume, which must be in the same one. Cannot be changed later without moving the world through a snapshot."
+  type        = string
+  default     = "eu-central-1a"
+}
+
+variable "world_volume_size" {
+  description = "Size of the world volume in GiB. It can be increased at any time (used from the next start) but never decreased."
+  type        = number
+  default     = 50
+}
+
+variable "backup_schedule" {
+  description = "When to back up the world (EventBridge cron, UTC). If the server is running, the backup waits until it is off."
+  type        = string
+  default     = "cron(0 10 ? * MON *)" # after the weekend
+}
+
+variable "backup_count" {
+  description = "Number of checked backups of the world to keep"
+  type        = number
+  default     = 2
+
+  validation {
+    condition     = var.backup_count >= 1
+    error_message = "Keep at least one backup."
+  }
+}
+
 variable "vpc_cidr" {
-  description = "CIDR block for the VPC; subnets are /24s carved from it"
+  description = "CIDR block for the VPC; the subnet is a /24 carved from it"
   type        = string
   default     = "10.0.0.0/16"
 }

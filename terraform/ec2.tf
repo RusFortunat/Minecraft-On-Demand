@@ -3,9 +3,9 @@
 # from 0 to 1. The watchdog sets it back to 0 when it stops the server; if the
 # service is stopped by hand, the capacity provider does so after ~15 minutes.
 
-# Latest ECS-optimized Amazon Linux 2023 image. It ships the ECS agent and the
-# EFS volume plugin. A new release shows up in the plan as a new launch
-# template version and is used the next time an instance starts.
+# Latest ECS-optimized Amazon Linux 2023 image, with the ECS agent. A new release
+# shows up in the plan as a new launch template version and is used the next
+# time an instance starts.
 data "aws_ssm_parameter" "ecs_ami" {
   name = "/aws/service/ecs/optimized-ami/amazon-linux-2023/recommended/image_id"
 }
@@ -21,14 +21,21 @@ resource "aws_launch_template" "minecraft" {
     arn = aws_iam_instance_profile.ecs_instance.arn
   }
 
-  # Tells the ECS agent which cluster to join.
-  user_data = base64encode(<<-EOT
-    #!/bin/bash
-    echo "ECS_CLUSTER=${aws_ecs_cluster.main.name}" >> /etc/ecs/ecs.config
-  EOT
-  )
+  # Mounts the world volume, then joins the ECS cluster. The group and service
+  # are passed by name: they depend on this template, not the other way round.
+  user_data = base64encode(templatefile("${path.module}/user_data.sh.tftpl", {
+    region      = var.aws_region
+    cluster     = aws_ecs_cluster.main.name
+    service     = local.ecs_service_name
+    asg         = var.project_name
+    volume_id   = aws_ebs_volume.world.id
+    mount_point = local.world_mount_point
+    # An hour after the watchdog's own limit, so it only acts if that failed.
+    hard_limit_hours = var.max_runtime_hours + 1
+  }))
 
-  # Holds only the OS and container images; the world is on EFS.
+  # Holds only the OS and container images; the world is on its own volume
+  # (ebs.tf).
   block_device_mappings {
     device_name = "/dev/xvda"
 
@@ -65,7 +72,7 @@ resource "aws_autoscaling_group" "minecraft" {
   min_size            = 0
   max_size            = 1 # a hard cap: never pay for a second instance
   desired_capacity    = 0
-  vpc_zone_identifier = aws_subnet.public[*].id
+  vpc_zone_identifier = [aws_subnet.public.id] # the world volume's zone
 
   launch_template {
     id      = aws_launch_template.minecraft.id

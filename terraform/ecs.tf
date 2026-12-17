@@ -21,11 +21,12 @@ locals {
     TYPE = "VANILLA"
     # JVM heap: ~75% of the task memory, leaving room for the JVM and OS.
     MEMORY = "${floor(var.task_memory * 0.75)}M"
-    # The EFS access point already enforces uid/gid 1000.
-    SKIP_CHOWN_DATA = "true"
   })
 
   ecs_service_name = "minecraft"
+
+  # Where the instance mounts the world volume (user_data.sh.tftpl).
+  world_mount_point = "/mnt/world"
 
   watchdog_env = {
     AWS_REGION            = var.aws_region
@@ -62,16 +63,8 @@ resource "aws_ecs_task_definition" "minecraft" {
   }
 
   volume {
-    name = "data"
-
-    efs_volume_configuration {
-      file_system_id     = aws_efs_file_system.minecraft.id
-      transit_encryption = "ENABLED" # required by the EFS policy
-      authorization_config {
-        access_point_id = aws_efs_access_point.minecraft.id
-        iam             = "ENABLED"
-      }
-    }
+    name      = "data"
+    host_path = "${local.world_mount_point}/data"
   }
 
   container_definitions = jsonencode([
@@ -142,7 +135,7 @@ resource "aws_ecs_service" "minecraft" {
     weight            = 1
   }
 
-  # Never run two tasks at once: both would write the same world on EFS.
+  # Never run two tasks at once: both would write the same world.
   deployment_minimum_healthy_percent = 0
   deployment_maximum_percent         = 100
 
