@@ -1,8 +1,11 @@
 # Minecraft On Demand
 
 On-demand Minecraft server on AWS. The server runs on ECS with an EC2 instance
-(`m8azn.xlarge`: 4 cores, up to 5 GHz, 16 GB) that exists only while someone plays: it starts
-when a player resolves the server hostname. See `docs/architecture.md`.
+(`m8azn.xlarge`: 4 cores, up to 5 GHz, 16 GB) that exists only while someone plays. It is
+started from a Telegram group (planned, #23) and stops by itself when nobody is online.
+
+- [Architecture](docs/architecture.md): how it works, start and stop, failure cases
+- [Billing](docs/billing.md): what it costs, about $8 to $15 a month for 10 to 20 hours of play
 
 ## Layout
 
@@ -11,10 +14,10 @@ when a player resolves the server hostname. See `docs/architecture.md`.
 | `terraform/` | All AWS infrastructure (network, EFS, EC2, ECS, Route 53, Lambda, IAM) |
 | `terraform/bootstrap/` | One-time setup of the S3 bucket that holds Terraform state |
 | `terraform/backends/` | Per-environment backend config (`staging`, `prod`) |
-| `lambda/launcher/` | Lambda that starts the ECS service on a DNS query |
+| `lambda/launcher/` | Draft of the Lambda that starts the server; becomes the Telegram bot (#9) |
 | `docker/minecraft/` | Server config + docker-compose for local testing |
 | `docker/watchdog/` | Sidecar: updates DNS on start, shuts down when idle |
-| `docs/` | Architecture notes |
+| `docs/` | Architecture and billing |
 
 ## Prerequisites
 - AWS account + CLI configured

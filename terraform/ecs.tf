@@ -1,6 +1,6 @@
 # ECS cluster, task definition and service for the Minecraft server.
-# The service sits at desired_count = 0; the launcher Lambda (#9) scales it
-# to 1 and the watchdog sidecar (#7) scales it back to 0 when idle.
+# The service sits at desired_count = 0; the Telegram bot Lambda (#9) scales it
+# to 1 and the watchdog sidecar scales it back to 0 when idle.
 
 locals {
   # Reuse the same settings as local docker-compose (docker/minecraft/server.env).

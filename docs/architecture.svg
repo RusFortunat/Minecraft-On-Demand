@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#1f2937">
+  <title>Minecraft On Demand architecture</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#374151"/>
+    </marker>
+    <marker id="arrow-stop" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#b91c1c"/>
+    </marker>
+  </defs>
+
+  <rect width="960" height="520" fill="#ffffff"/>
+
+  <!-- AWS -->
+  <rect x="250" y="30" width="690" height="470" rx="10" fill="#f9fafb" stroke="#9ca3af"/>
+  <text x="266" y="56" font-weight="bold" fill="#6b7280">AWS (eu-central-1)</text>
+
+  <!-- EC2 instance -->
+  <rect x="290" y="250" width="430" height="220" rx="8" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+  <text x="306" y="275" font-weight="bold" fill="#c2410c">EC2 instance (m8azn.xlarge)</text>
+
+  <!-- Boxes -->
+  <g fill="#ffffff" stroke="#374151" stroke-width="1.5">
+    <rect x="20" y="90" width="170" height="80" rx="8"/>
+    <rect x="290" y="90" width="170" height="80" rx="8"/>
+    <rect x="550" y="90" width="200" height="80" rx="8"/>
+    <rect x="320" y="295" width="370" height="60" rx="8"/>
+    <rect x="320" y="390" width="370" height="60" rx="8"/>
+    <rect x="800" y="390" width="120" height="60" rx="8"/>
+    <rect x="20" y="380" width="170" height="80" rx="8"/>
+  </g>
+
+  <g text-anchor="middle" font-size="15" font-weight="bold">
+    <text x="105" y="126">Telegram group</text>
+    <text x="375" y="126">Bot Lambda</text>
+    <text x="650" y="126">ECS + Auto Scaling</text>
+    <text x="505" y="321">Watchdog</text>
+    <text x="505" y="416">Minecraft server</text>
+    <text x="860" y="416">EFS</text>
+    <text x="105" y="416">Players</text>
+  </g>
+  <g text-anchor="middle" font-size="12" fill="#4b5563">
+    <text x="105" y="147">any member</text>
+    <text x="375" y="147">checks the command</text>
+    <text x="650" y="147">0 or 1 instance</text>
+    <text x="505" y="341">updates DNS, counts players, stops when idle</text>
+    <text x="505" y="436">port 25565, whitelisted accounts only</text>
+    <text x="860" y="436">saved world</text>
+    <text x="105" y="437">mc.example.com</text>
+  </g>
+
+  <!-- Arrows -->
+  <g fill="none" stroke="#374151" stroke-width="1.8" marker-end="url(#arrow)">
+    <path d="M190 130 H288"/>
+    <path d="M460 130 H548"/>
+    <path d="M690 170 V248"/>
+    <path d="M320 325 H105 V172"/>
+    <path d="M190 420 H318"/>
+    <path d="M692 420 H798" marker-start="url(#arrow)"/>
+  </g>
+  <path d="M580 295 V172" fill="none" stroke="#b91c1c" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#arrow-stop)"/>
+
+  <!-- Arrow labels -->
+  <g font-size="13">
+    <text x="220" y="120" text-anchor="middle">1. /start</text>
+    <text x="504" y="120" text-anchor="middle">2. start</text>
+    <text x="702" y="215">3. launch the instance</text>
+    <text x="117" y="315">4. "Server is up"</text>
+    <text x="220" y="410" text-anchor="middle">5. join</text>
+    <text x="568" y="215" text-anchor="end" fill="#b91c1c">6. stop when idle</text>
+  </g>
+</svg>
