@@ -1,7 +1,7 @@
 # Minecraft On Demand
 
 On-demand Minecraft server on AWS. The server runs on ECS with an EC2 instance
-(`m8azn.xlarge`: 4 cores at 5 GHz, 16 GB) that exists only while someone plays: it starts
+(`m8azn.xlarge`: 4 cores, up to 5 GHz, 16 GB) that exists only while someone plays: it starts
 when a player resolves the server hostname. See `docs/architecture.md`.
 
 ## Layout
@@ -43,3 +43,13 @@ terraform init -backend-config=backends/staging.hcl
 
 Keep `terraform/bootstrap/terraform.tfstate` safe. It is gitignored, and
 if it is lost the bucket must be re-imported before Terraform can manage it.
+
+## Watchdog image
+
+The watchdog runs from a private ECR repository that Terraform creates. Push the
+image after the first `terraform apply`, before the server is started, and again
+after each change in `docker/watchdog/`:
+
+```sh
+docker/watchdog/push.sh
+```

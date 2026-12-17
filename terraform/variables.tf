@@ -47,7 +47,7 @@ variable "minecraft_whitelist" {
 variable "instance_type" {
   description = "EC2 instance type for the server (x86_64). Adjust task_memory when changing it."
   type        = string
-  default     = "m8azn.xlarge" # 4 cores at 5 GHz, 16 GB
+  default     = "m8azn.xlarge" # 4 cores, up to 5 GHz, 16 GB
 }
 
 variable "task_memory" {
@@ -60,4 +60,10 @@ variable "shutdown_idle_minutes" {
   description = "Minutes with zero players before the watchdog stops the server"
   type        = number
   default     = 10
+}
+
+variable "max_runtime_hours" {
+  description = "Hours after which the watchdog stops the server even with players online, as a cost limit"
+  type        = number
+  default     = 12
 }

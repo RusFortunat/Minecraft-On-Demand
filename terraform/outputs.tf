@@ -30,6 +30,10 @@ output "autoscaling_group_name" {
   value = aws_autoscaling_group.minecraft.name
 }
 
-# output "server_address" {
-#   value = "${var.server_subdomain}.${var.domain_name}"
-# }
+output "watchdog_repository_url" {
+  value = aws_ecr_repository.watchdog.repository_url
+}
+
+output "server_address" {
+  value = local.server_hostname
+}

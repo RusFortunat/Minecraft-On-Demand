@@ -1,6 +1,7 @@
 # The EC2 host for the Minecraft task. There is no instance while the server is
 # off: when the ECS service goes to 1, the capacity provider scales this group
-# from 0 to 1, and back to 0 about 15 minutes after the task stops.
+# from 0 to 1. The watchdog sets it back to 0 when it stops the server; if the
+# service is stopped by hand, the capacity provider does so after ~15 minutes.
 
 # Latest ECS-optimized Amazon Linux 2023 image. It ships the ECS agent and the
 # EFS volume plugin. A new release shows up in the plan as a new launch
@@ -78,7 +79,8 @@ resource "aws_autoscaling_group" "minecraft" {
     propagate_at_launch = true
   }
 
-  # desired_capacity is changed at runtime by the capacity provider.
+  # desired_capacity is changed at runtime by the capacity provider and the
+  # watchdog.
   lifecycle {
     ignore_changes = [desired_capacity]
   }
