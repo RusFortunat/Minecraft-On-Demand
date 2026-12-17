@@ -1,13 +1,14 @@
 # Minecraft On Demand
 
-On-demand Minecraft server on AWS. The server runs on ECS Fargate with `desired_count = 0`
-and starts only when a player resolves the server hostname. See `docs/architecture.md`.
+On-demand Minecraft server on AWS. The server runs on ECS with an EC2 instance
+(`m8azn.xlarge`: 4 cores at 5 GHz, 16 GB) that exists only while someone plays: it starts
+when a player resolves the server hostname. See `docs/architecture.md`.
 
 ## Layout
 
 | Path | Purpose |
 |---|---|
-| `terraform/` | All AWS infrastructure (network, EFS, ECS, Route 53, Lambda, IAM) |
+| `terraform/` | All AWS infrastructure (network, EFS, EC2, ECS, Route 53, Lambda, IAM) |
 | `terraform/bootstrap/` | One-time setup of the S3 bucket that holds Terraform state |
 | `terraform/backends/` | Per-environment backend config (`staging`, `prod`) |
 | `lambda/launcher/` | Lambda that starts the ECS service on a DNS query |

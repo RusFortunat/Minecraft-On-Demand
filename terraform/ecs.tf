@@ -9,7 +9,8 @@ locals {
     kv[0] => trimspace(kv[1])
   }
 
-  whitelist_env = length(var.minecraft_whitelist) == 0 ? {} : {
+  # Never empty: variables.tf rejects an empty list.
+  whitelist_env = {
     ENABLE_WHITELIST  = "true"
     ENFORCE_WHITELIST = "true"
     WHITELIST         = join(",", var.minecraft_whitelist)
@@ -36,10 +37,9 @@ resource "aws_cloudwatch_log_group" "minecraft" {
 
 resource "aws_ecs_task_definition" "minecraft" {
   family                   = var.project_name
-  requires_compatibilities = ["FARGATE"]
-  network_mode             = "awsvpc"
-  cpu                      = var.task_cpu
-  memory                   = var.task_memory
+  requires_compatibilities = ["EC2"]
+  network_mode             = "host"          # players connect to the instance's public IP
+  memory                   = var.task_memory # no cpu limit: the task may use every core
   execution_role_arn       = aws_iam_role.ecs_execution.arn
   task_role_arn            = aws_iam_role.ecs_task.arn
 
@@ -81,7 +81,7 @@ resource "aws_ecs_task_definition" "minecraft" {
         containerPath = "/data"
       }]
 
-      # Fargate's maximum: gives the server time to save the world on stop.
+      # Seconds the server gets to save the world on stop (default is 30).
       stopTimeout = 120
 
       logConfiguration = {
@@ -97,25 +97,26 @@ resource "aws_ecs_task_definition" "minecraft" {
 }
 
 resource "aws_ecs_service" "minecraft" {
-  name             = "minecraft"
-  cluster          = aws_ecs_cluster.main.id
-  task_definition  = aws_ecs_task_definition.minecraft.arn
-  launch_type      = "FARGATE"
-  platform_version = "LATEST" # EFS needs 1.4.0+
-  desired_count    = 0
+  name            = "minecraft"
+  cluster         = aws_ecs_cluster.main.id
+  task_definition = aws_ecs_task_definition.minecraft.arn
+  desired_count   = 0
+
+  # Starts the EC2 instance when the task needs one (see ec2.tf).
+  capacity_provider_strategy {
+    capacity_provider = aws_ecs_capacity_provider.minecraft.name
+    weight            = 1
+  }
 
   # Never run two tasks at once: both would write the same world on EFS.
   deployment_minimum_healthy_percent = 0
   deployment_maximum_percent         = 100
 
-  network_configuration {
-    subnets          = aws_subnet.public[*].id
-    security_groups  = [aws_security_group.minecraft.id]
-    assign_public_ip = true
-  }
-
   # desired_count is changed at runtime by the Lambda and the watchdog.
   lifecycle {
     ignore_changes = [desired_count]
   }
+
+  # The cluster must know the capacity provider before the service uses it.
+  depends_on = [aws_ecs_cluster_capacity_providers.main]
 }

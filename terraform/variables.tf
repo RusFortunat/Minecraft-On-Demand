@@ -34,19 +34,26 @@ variable "minecraft_image" {
 }
 
 variable "minecraft_whitelist" {
-  description = "Java player names allowed to join; empty disables the whitelist. Set in terraform.tfvars (gitignored)."
+  description = "Java player names allowed to join; at least one is required. Set in terraform.tfvars (gitignored)."
   type        = list(string)
   default     = []
+
+  validation {
+    condition     = length(var.minecraft_whitelist) > 0
+    error_message = "Set minecraft_whitelist in terraform.tfvars: an empty list would let anyone join the server."
+  }
 }
 
-variable "task_cpu" {
-  type    = number
-  default = 1024
+variable "instance_type" {
+  description = "EC2 instance type for the server (x86_64). Adjust task_memory when changing it."
+  type        = string
+  default     = "m8azn.xlarge" # 4 cores at 5 GHz, 16 GB
 }
 
 variable "task_memory" {
-  type    = number
-  default = 4096
+  description = "Memory for the ECS task in MiB. Leave about 2 GB of the instance for the OS and the ECS agent, or the task cannot be placed."
+  type        = number
+  default     = 14336
 }
 
 variable "shutdown_idle_minutes" {

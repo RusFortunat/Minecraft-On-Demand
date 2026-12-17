@@ -26,6 +26,10 @@ output "ecs_service_name" {
   value = aws_ecs_service.minecraft.name
 }
 
+output "autoscaling_group_name" {
+  value = aws_autoscaling_group.minecraft.name
+}
+
 # output "server_address" {
 #   value = "${var.server_subdomain}.${var.domain_name}"
 # }
