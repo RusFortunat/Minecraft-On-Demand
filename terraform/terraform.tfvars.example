@@ -5,3 +5,9 @@ aws_region       = "eu-central-1"
 
 # Java profile names, not Microsoft/Xbox gamertags
 minecraft_whitelist = ["YourJavaName"]
+
+# Gets an email if the monthly AWS cost is unusually high
+budget_email = "you@example.com"
+
+# Group that may use the Telegram bot, see "Telegram bot" in the README
+telegram_group_id = "-1001234567890"

@@ -30,6 +30,23 @@ output "watchdog_repository_url" {
   value = aws_ecr_repository.watchdog.repository_url
 }
 
+# Used by lambda/bot/connect.sh
+output "bot_url" {
+  value = "${aws_apigatewayv2_api.bot.api_endpoint}/telegram"
+}
+
+output "bot_token_parameter" {
+  value = local.bot_token_parameter
+}
+
+output "bot_secret_parameter" {
+  value = local.bot_secret_parameter
+}
+
+output "aws_region" {
+  value = var.aws_region
+}
+
 output "server_address" {
   value = local.server_hostname
 }

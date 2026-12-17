@@ -54,6 +54,11 @@ finish() {
   jq -n --arg m "$message" --arg t "$(date +%s%3N)" '[{timestamp: ($t | tonumber), message: $m}]' > /tmp/log.json
   aws logs put-log-events --log-group-name "${log_group}" --log-stream-name "$stream" \
     --log-events file:///tmp/log.json
+  if [ "$status" != ok ]; then
+    jq -n --arg r "$report" '{notify: ("ALARM: the weekly backup failed. The last good backups are kept.\n" + $r)}' > /tmp/notify.json
+    aws lambda invoke --function-name "${bot}" --invocation-type Event \
+      --cli-binary-format raw-in-base64-out --payload file:///tmp/notify.json /dev/null
+  fi
   shutdown -h now
 }
 trap finish EXIT

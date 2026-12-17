@@ -1,5 +1,5 @@
 # ECS cluster, task definition and service for the Minecraft server.
-# The service sits at desired_count = 0; the Telegram bot Lambda (#9) scales it
+# The service sits at desired_count = 0; the Telegram bot Lambda scales it
 # to 1 and the watchdog sidecar scales it back to 0 when idle.
 
 locals {
@@ -35,6 +35,7 @@ locals {
     ASG_NAME              = aws_autoscaling_group.minecraft.name
     HOSTED_ZONE_ID        = data.aws_route53_zone.main.zone_id
     SERVER_HOSTNAME       = local.server_hostname
+    BOT_FUNCTION          = local.bot_name
     SHUTDOWN_IDLE_MINUTES = tostring(var.shutdown_idle_minutes)
     MAX_RUNTIME_HOURS     = tostring(var.max_runtime_hours)
   }

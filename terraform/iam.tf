@@ -13,8 +13,15 @@ data "aws_iam_policy_document" "ecs_tasks_assume" {
 }
 
 # --- Stopping the server ----------------------------------------------------
-# Shared by the watchdog and the instance's boot script.
+# Shared by the watchdog and the instance's boot script. Both also tell the
+# group why, through the bot.
 data "aws_iam_policy_document" "stop_server" {
+  statement {
+    sid       = "PostThroughBot"
+    actions   = ["lambda:InvokeFunction"]
+    resources = [aws_lambda_function.bot.arn]
+  }
+
   statement {
     sid       = "StopService"
     actions   = ["ecs:UpdateService"]
@@ -248,6 +255,12 @@ data "aws_iam_policy_document" "backup" {
     actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
     resources = ["${aws_cloudwatch_log_group.minecraft.arn}:*"]
   }
+
+  statement {
+    sid       = "PostThroughBot"
+    actions   = ["lambda:InvokeFunction"]
+    resources = [aws_lambda_function.bot.arn]
+  }
 }
 
 resource "aws_iam_role_policy" "backup" {
@@ -316,4 +329,88 @@ resource "aws_iam_role_policy" "backup_schedule" {
   name   = "start-backup-instance"
   role   = aws_iam_role.backup_schedule.id
   policy = data.aws_iam_policy_document.backup_schedule.json
+}
+
+# --- Telegram bot role ------------------------------------------------------
+# Can start and stop this one server, see its state, and read the bot token.
+data "aws_iam_policy_document" "lambda_assume" {
+  statement {
+    actions = ["sts:AssumeRole"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["lambda.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "bot" {
+  name               = local.bot_name
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
+}
+
+data "aws_iam_policy_document" "bot" {
+  statement {
+    sid       = "StartAndStopService"
+    actions   = ["ecs:DescribeServices", "ecs:UpdateService"]
+    resources = [aws_ecs_service.minecraft.id]
+  }
+
+  statement {
+    sid       = "StartAndRemoveInstance"
+    actions   = ["autoscaling:SetDesiredCapacity"]
+    resources = [aws_autoscaling_group.minecraft.arn]
+  }
+
+  statement {
+    sid       = "Describe"
+    actions   = ["ec2:DescribeInstances", "ec2:DescribeSnapshots", "ec2:DescribeVolumes"]
+    resources = ["*"] # these actions don't support anything narrower
+  }
+
+  statement {
+    sid     = "ReadSecretsAndState"
+    actions = ["ssm:GetParameter"]
+    resources = [
+      for name in [local.bot_token_parameter, local.bot_secret_parameter, aws_ssm_parameter.bot_state.name] :
+      "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter${name}"
+    ]
+  }
+
+  statement {
+    sid       = "SaveState"
+    actions   = ["ssm:PutParameter"]
+    resources = [aws_ssm_parameter.bot_state.arn]
+  }
+
+  statement {
+    sid       = "WriteLogs"
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.bot.arn}:*"]
+  }
+}
+
+resource "aws_iam_role_policy" "bot" {
+  name   = "minecraft-bot"
+  role   = aws_iam_role.bot.id
+  policy = data.aws_iam_policy_document.bot.json
+}
+
+# Lets EventBridge Scheduler run the bot's regular check.
+resource "aws_iam_role" "bot_check" {
+  name               = "${local.bot_name}-check"
+  assume_role_policy = data.aws_iam_policy_document.scheduler_assume.json
+}
+
+data "aws_iam_policy_document" "bot_check" {
+  statement {
+    actions   = ["lambda:InvokeFunction"]
+    resources = [aws_lambda_function.bot.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "bot_check" {
+  name   = "run-bot-check"
+  role   = aws_iam_role.bot_check.id
+  policy = data.aws_iam_policy_document.bot_check.json
 }

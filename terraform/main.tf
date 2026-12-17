@@ -8,5 +8,6 @@
 #   ecs.tf     - ECS cluster, task definition (minecraft + watchdog), service (desired_count = 0)
 #   ecr.tf     - Image repository for the watchdog
 #   dns.tf     - Hosted zone lookup and server hostname (the watchdog sets the A record)
-#   lambda.tf  - Telegram bot Lambda and its public URL
-#   iam.tf     - Roles/policies for the instance, the task, the watchdog, and the Lambda
+#   lambda.tf  - Telegram bot: Lambda, its public HTTP API and its regular check
+#   budget.tf  - Email alert for unusually high costs
+#   iam.tf     - Roles/policies for the instance, the task, the backup job and the bot
