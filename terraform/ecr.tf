@@ -1,23 +1,24 @@
-# Image repository for the watchdog sidecar, filled by docker/watchdog/push.sh.
+# Image repository for the watchdog sidecar. GitHub Actions builds and pushes the
+# image (.github/workflows/watchdog.yml) as "latest" and as the commit it was
+# built from; the task uses "latest", so a new image is used from the next start.
 
 resource "aws_ecr_repository" "watchdog" {
   name         = "${var.project_name}-watchdog"
   force_delete = true # the image can be rebuilt at any time
 }
 
-# Pushing a new "latest" leaves the old image untagged; delete those.
+# Keep a few older builds to go back to, delete the rest.
 resource "aws_ecr_lifecycle_policy" "watchdog" {
   repository = aws_ecr_repository.watchdog.name
 
   policy = jsonencode({
     rules = [{
       rulePriority = 1
-      description  = "Delete untagged images after a day"
+      description  = "Keep the 5 newest images"
       selection = {
-        tagStatus   = "untagged"
-        countType   = "sinceImagePushed"
-        countUnit   = "days"
-        countNumber = 1
+        tagStatus   = "any"
+        countType   = "imageCountMoreThan"
+        countNumber = 5
       }
       action = { type = "expire" }
     }]

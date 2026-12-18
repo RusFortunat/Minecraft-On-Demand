@@ -62,6 +62,12 @@ variable "minecraft_image" {
   default     = "itzg/minecraft-server:latest"
 }
 
+variable "github_repository" {
+  description = "GitHub repository (owner/name) whose main branch may push the watchdog image"
+  type        = string
+  default     = "RusFortunat/Minecraft-On-Demand"
+}
+
 variable "minecraft_whitelist" {
   description = "Java player names allowed to join; at least one is required. Set in terraform.tfvars (gitignored)."
   type        = list(string)

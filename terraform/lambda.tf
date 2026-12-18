@@ -6,10 +6,47 @@ locals {
   # need it too.
   bot_name = "${var.project_name}-bot"
 
-  # Created outside Terraform, so that the values don't end up in its state:
-  # the token by hand, the secret by lambda/bot/connect.sh.
+  # Stored by hand (README), so that it never ends up in Terraform's state
   bot_token_parameter  = "/${var.project_name}/telegram-bot-token"
   bot_secret_parameter = "/${var.project_name}/telegram-webhook-secret"
+}
+
+# Only its version, which says when the token was changed: without decryption
+# the state gets nothing but the encrypted value.
+data "aws_ssm_parameter" "bot_token" {
+  name            = local.bot_token_parameter
+  with_decryption = false
+}
+
+# --- Connecting Telegram to the Lambda --------------------------------------
+# Telegram sends this secret with every request; the Lambda rejects the rest.
+# Ephemeral and write-only, so it is never saved in the state either.
+ephemeral "random_password" "bot_secret" {
+  length  = 64
+  special = false # Telegram allows only letters, digits, _ and -
+}
+
+resource "aws_ssm_parameter" "bot_secret" {
+  name             = local.bot_secret_parameter
+  type             = "SecureString"
+  value_wo         = ephemeral.random_password.bot_secret.result
+  value_wo_version = 1 # raise to make a new secret
+}
+
+# Tells Telegram where to send the group's commands. The Lambda does it, as the
+# only one that can read the token. Runs again when the address, the token or
+# the secret changes.
+resource "aws_lambda_invocation" "bot_webhook" {
+  function_name = aws_lambda_function.bot.function_name
+  input         = jsonencode({ register_webhook = "${aws_apigatewayv2_api.bot.api_endpoint}/telegram" })
+
+  triggers = {
+    token  = data.aws_ssm_parameter.bot_token.version
+    secret = aws_ssm_parameter.bot_secret.version
+  }
+
+  # Ready to answer as soon as Telegram sends the first command
+  depends_on = [aws_apigatewayv2_route.bot, aws_apigatewayv2_stage.bot, aws_lambda_permission.bot_api, aws_iam_role_policy.bot]
 }
 
 data "archive_file" "bot" {

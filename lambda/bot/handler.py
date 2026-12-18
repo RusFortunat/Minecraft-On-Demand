@@ -1,11 +1,13 @@
 """Telegram bot that starts, stops and watches the Minecraft server.
 
-The Lambda is called in three ways:
+The Lambda is called in four ways:
   - by Telegram, through the HTTP API, for every command in the group
   - by the watchdog, the boot script and the backup job, which ask it to post a
     message: {"notify": "text"}, or {"event": "up"} when the server is ready
   - by a schedule every few minutes: {"check": true}, to find failures that
     nobody else can report, such as an instance that never started
+  - by `terraform apply`: {"register_webhook": "<its URL>"}, to tell Telegram
+    where to send the commands
 
 Only this function can read the bot token.
 """
@@ -16,6 +18,7 @@ import os
 import socket
 import struct
 import time
+import urllib.error
 import urllib.request
 
 import boto3
@@ -72,6 +75,37 @@ def post(text):
     except Exception as error:  # the type only: the text could contain the token
         print(f"not sent: {type(error).__name__}")
         return False
+
+
+def register_webhook(url):
+    """Tell Telegram to send the group's commands to this URL, with the secret.
+
+    Called by `terraform apply`, which fails if this raises.
+    """
+    request = urllib.request.Request(
+        f"https://api.telegram.org/bot{parameter(TOKEN_PARAM)}/setWebhook",
+        data=json.dumps({
+            "url": url,
+            "secret_token": parameter(SECRET_PARAM),
+            "allowed_updates": ["message"],
+            "drop_pending_updates": True,
+        }).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            answer = json.load(response)
+    except urllib.error.HTTPError as error:  # e.g. a wrong token; Telegram says why
+        try:
+            answer = json.load(error)
+        except ValueError:
+            answer = {"description": f"HTTP {error.code}"}
+    except Exception as error:  # the type only: the text could contain the token
+        raise RuntimeError(f"Telegram could not be reached: {type(error).__name__}") from None
+    if not answer.get("ok"):
+        raise RuntimeError(f"Telegram refused the webhook: {answer.get('description')}")
+    print(f"webhook registered: {url}")
+    return {"registered": url}
 
 
 # --- The server --------------------------------------------------------------
@@ -309,6 +343,8 @@ def handler(event, context):
     # cannot pretend to be one of the internal calls below.
     if "requestContext" in event:
         return on_telegram(event)
+    if event.get("register_webhook"):
+        return register_webhook(event["register_webhook"])
     if event.get("check"):
         check(time.time())
     elif event.get("event") == "up":

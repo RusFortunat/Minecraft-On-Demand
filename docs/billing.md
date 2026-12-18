@@ -58,7 +58,7 @@ Billed all month, whether anyone plays or not.
 | Weekly backup job (`t3.small` and a temporary 50 GB volume) | about $0.04 per hour | 1 hour a week | $0.16 |
 | Route 53 hosted zone | $0.50 per month | 1 zone | $0.50 |
 | Domain (`.click`) | $3.00 per year | 1 domain | $0.25 |
-| ECR image storage | $0.10 per GB-month | 0.06 GB | $0.01 |
+| ECR image storage | $0.10 per GB-month | 0.06 GB (the 5 kept images share almost all of it) | $0.01 |
 | Terraform state in S3 | $0.0245 per GB-month | a few KB | $0.00 |
 | **Total** | | | **$6.22** ($7.40 with VAT) |
 

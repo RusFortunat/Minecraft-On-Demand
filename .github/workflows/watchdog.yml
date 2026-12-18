@@ -1,0 +1,50 @@
+# Builds the watchdog image (docker/watchdog/) and pushes it to ECR, tagged with
+# the commit and as "latest". The server uses the new image from its next start.
+# AWS access: the role from terraform/iam.tf, whose ARN is in the repository
+# variable AWS_WATCHDOG_ROLE_ARN (terraform output github_watchdog_role_arn).
+name: Watchdog image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - docker/watchdog/**
+      - .github/workflows/watchdog.yml
+  workflow_dispatch: # by hand, e.g. for the first image after a new setup
+
+permissions:
+  id-token: write # to log in to AWS through OIDC
+  contents: read
+
+# Never two pushes at once: the later one has to end up as "latest".
+concurrency:
+  group: watchdog-image
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: eu-central-1
+  REPOSITORY: minecraft-on-demand-watchdog
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_WATCHDOG_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # Without provenance the push is a single image, which keeps the
+      # repository's cleanup rule (terraform/ecr.tf) simple.
+      - name: Build and push
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ env.REPOSITORY }}
+        run: |
+          docker buildx build docker/watchdog \
+            --platform linux/amd64 --provenance=false --push \
+            --tag "$IMAGE:$GITHUB_SHA" --tag "$IMAGE:latest"

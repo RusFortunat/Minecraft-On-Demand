@@ -1,5 +1,5 @@
 terraform {
-  required_version = ">= 1.10"
+  required_version = ">= 1.11" # write-only arguments, for the webhook secret
 
   required_providers {
     aws = {
@@ -9,6 +9,11 @@ terraform {
     archive = {
       source  = "hashicorp/archive"
       version = "~> 2.0"
+    }
+    # Makes the webhook secret (lambda.tf)
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.7"
     }
   }
 
