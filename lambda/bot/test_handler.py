@@ -1,8 +1,10 @@
 """Tests for the bot, without AWS or Telegram. Run: python3 lambda/bot/test_handler.py"""
+import io
 import json
 import os
 import sys
 import unittest
+import urllib.error
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest import mock
@@ -210,6 +212,44 @@ class BotTest(unittest.TestCase):
         self.assertEqual(self.check(), "")
         self.aws.backup_age, self.aws.volume_age = None, timedelta(days=2)
         self.assertEqual(self.check(), "")  # new setup, the first backup is still to come
+
+    # Connecting Telegram, done by terraform apply
+
+    def register(self, answer):
+        """Register the webhook while Telegram gives this answer; return the request."""
+        requests = []
+
+        def urlopen(request, **_):
+            requests.append(request)
+            if isinstance(answer, Exception):
+                raise answer
+            return io.BytesIO(json.dumps(answer).encode())
+
+        with mock.patch.object(bot.urllib.request, "urlopen", urlopen):
+            bot.handler({"register_webhook": "https://api.example.com/telegram"}, None)
+        return requests[0]
+
+    def test_webhook_is_registered_with_the_secret(self):
+        request = self.register({"ok": True})
+        self.assertEqual(request.full_url, "https://api.telegram.org/botT/setWebhook")
+        body = json.loads(request.data)
+        self.assertEqual((body["url"], body["secret_token"]), ("https://api.example.com/telegram", "S"))
+
+    def test_refused_webhook_fails_the_apply(self):
+        with self.assertRaisesRegex(RuntimeError, "Unauthorized"):
+            self.register({"ok": False, "description": "Unauthorized"})
+        wrong_token = urllib.error.HTTPError(
+            "https://api.telegram.org/botT/setWebhook", 401, "Unauthorized", {},
+            io.BytesIO(b'{"ok": false, "description": "Unauthorized"}'))
+        with self.assertRaisesRegex(RuntimeError, "refused the webhook: Unauthorized"):
+            self.register(wrong_token)
+        with self.assertRaisesRegex(RuntimeError, "could not be reached: OSError") as raised:
+            self.register(OSError("https://api.telegram.org/botT/setWebhook timed out"))
+        self.assertNotIn("botT", str(raised.exception))
+
+    def test_web_request_cannot_register_a_webhook(self):
+        result = bot.handler({"requestContext": {}, "headers": {}, "register_webhook": "https://evil"}, None)
+        self.assertEqual(result["statusCode"], 403)
 
 
 if __name__ == "__main__":

@@ -42,7 +42,7 @@ It also posts [alarms](#alarms) when something goes wrong.
 | `watchdog` container | Updates DNS, counts players, stops the server | Makes sure the server does not keep running and costing money |
 | EBS volume (gp3, 50 GB) | Stores the world on an SSD, see [Storage and backups](#storage-and-backups) | The instance and its own disk are deleted after every session |
 | Route 53 | Maps the server's name to its current IP address | The IP address changes on every start |
-| ECR | Stores the watchdog image | The instance pulls it on every start |
+| ECR | Stores the watchdog image, which GitHub Actions builds | The instance pulls `latest` on every start |
 | CloudWatch Logs | Logs of both containers, kept for 7 days | Shows what happened after the instance is gone |
 
 Everything runs in eu-central-1 except Route 53, which is a global service. The instance
@@ -160,7 +160,7 @@ until then.
 | The bot or Telegram is down | A running server is not affected, but there are no messages or alarms. The server can be [started by hand](#start-and-stop-by-hand) | The watchdog does not depend on the bot |
 | The watchdog image is missing or cannot start | The task never runs properly | 13 h limit: a timer on the instance, separate from the watchdog, stops the server |
 
-The last case is why the watchdog image must be pushed before the first start (see the
+The last case is why the watchdog image must be built before the first start (see the
 [README](../README.md#watchdog-image)). The timer runs one hour after
 `max_runtime_hours`, so it only acts if the watchdog did not.
 

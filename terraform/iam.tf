@@ -414,3 +414,70 @@ resource "aws_iam_role_policy" "bot_check" {
   role   = aws_iam_role.bot_check.id
   policy = data.aws_iam_policy_document.bot_check.json
 }
+
+# --- GitHub Actions: pushing the watchdog image ------------------------------
+# The workflow in .github/workflows/watchdog.yml logs in through GitHub's OIDC
+# provider, so no AWS keys are stored in GitHub. An account has only one such
+# provider and other projects may use it, so it is looked up, not created. If
+# it is missing: IAM console > Identity providers > OpenID Connect,
+# https://token.actions.githubusercontent.com, audience sts.amazonaws.com.
+data "aws_iam_openid_connect_provider" "github" {
+  url = "https://token.actions.githubusercontent.com"
+}
+
+data "aws_iam_policy_document" "github_assume" {
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [data.aws_iam_openid_connect_provider.github.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    # Only runs on the main branch of this repository, not from forks, pull
+    # requests or other branches.
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["repo:${var.github_repository}:ref:refs/heads/main"]
+    }
+  }
+}
+
+resource "aws_iam_role" "github_watchdog" {
+  name               = "${var.project_name}-github-watchdog"
+  assume_role_policy = data.aws_iam_policy_document.github_assume.json
+}
+
+data "aws_iam_policy_document" "github_watchdog" {
+  statement {
+    sid       = "LogIn"
+    actions   = ["ecr:GetAuthorizationToken"]
+    resources = ["*"] # this action doesn't support anything narrower
+  }
+
+  statement {
+    sid = "PushWatchdogImage"
+    actions = [
+      "ecr:BatchCheckLayerAvailability",
+      "ecr:BatchGetImage",
+      "ecr:CompleteLayerUpload",
+      "ecr:InitiateLayerUpload",
+      "ecr:PutImage",
+      "ecr:UploadLayerPart",
+    ]
+    resources = [aws_ecr_repository.watchdog.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "github_watchdog" {
+  name   = "push-watchdog-image"
+  role   = aws_iam_role.github_watchdog.id
+  policy = data.aws_iam_policy_document.github_watchdog.json
+}

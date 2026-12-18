@@ -30,17 +30,14 @@ output "watchdog_repository_url" {
   value = aws_ecr_repository.watchdog.repository_url
 }
 
-# Used by lambda/bot/connect.sh
+# Where Telegram sends the commands; terraform apply registers it (lambda.tf)
 output "bot_url" {
   value = "${aws_apigatewayv2_api.bot.api_endpoint}/telegram"
 }
 
-output "bot_token_parameter" {
-  value = local.bot_token_parameter
-}
-
-output "bot_secret_parameter" {
-  value = local.bot_secret_parameter
+# For the repository variable AWS_WATCHDOG_ROLE_ARN (.github/workflows/watchdog.yml)
+output "github_watchdog_role_arn" {
+  value = aws_iam_role.github_watchdog.arn
 }
 
 output "aws_region" {

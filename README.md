@@ -18,11 +18,13 @@ started from a Telegram group and stops by itself when nobody is online.
 | `docker/minecraft/` | Server config + docker-compose for local testing |
 | `docker/watchdog/` | Sidecar: updates DNS on start, shuts down when idle |
 | `docs/` | Architecture and billing |
+| `.github/workflows/` | Builds and pushes the watchdog image |
 
 ## Prerequisites
 - AWS account + CLI configured
 - A domain with a Route 53 hosted zone
-- Terraform >= 1.10, Docker
+- Terraform >= 1.11
+- Docker, only to test the server locally (`docker/minecraft/`)
 
 ## Terraform state setup
 
@@ -49,24 +51,32 @@ if it is lost the bucket must be re-imported before Terraform can manage it.
 
 ## Watchdog image
 
-The watchdog runs from a private ECR repository that Terraform creates. Push the
-image after the first `terraform apply`, before the server is started, and again
-after each change in `docker/watchdog/`:
+GitHub Actions builds the watchdog image and pushes it to ECR
+([`.github/workflows/watchdog.yml`](.github/workflows/watchdog.yml)) whenever
+`docker/watchdog/` changes on `main`. The server uses the new image from its next start.
+The workflow logs in to AWS through a role that Terraform creates and that only `main` of
+this repository may use; the AWS account needs GitHub's OIDC provider for it (see the
+comment in `terraform/iam.tf`).
+
+Once per setup, after the first `terraform apply`, tell the workflow which role to use and
+build the first image. The server cannot start properly before it exists:
 
 ```sh
-docker/watchdog/push.sh
+gh variable set AWS_WATCHDOG_ROLE_ARN --body "$(terraform -chdir=terraform output -raw github_watchdog_role_arn)"
+gh workflow run watchdog.yml
 ```
 
 ## Telegram bot
 
 1. Create the bot, add it to the group and store its token in AWS: steps 1 to 4 in
    [#23](https://github.com/RusFortunat/Minecraft-On-Demand/issues/23). Never commit
-   the token.
-2. Set `telegram_group_id` in `terraform.tfvars` and run `terraform apply`.
-3. Connect Telegram to the Lambda. Repeat this if the token or the bot's address changes:
+   the token. Terraform never stores it in its state either.
+2. Set `telegram_group_id` in `terraform.tfvars` and run `terraform apply`. It creates
+   the webhook secret and tells Telegram to send the group's commands to the bot, so the
+   bot works as soon as the apply is done.
 
-   ```sh
-   lambda/bot/connect.sh
-   ```
+`terraform apply` connects the bot again whenever its address, the token or the secret
+changes. For a new token, store it with `aws ssm put-parameter ... --overwrite` and apply;
+for a new secret, raise `value_wo_version` in `terraform/lambda.tf` and apply.
 
 The bot's tests need neither AWS nor Telegram: `python3 lambda/bot/test_handler.py`
