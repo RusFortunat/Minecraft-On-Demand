@@ -62,10 +62,10 @@ variable "minecraft_image" {
   default     = "itzg/minecraft-server:latest"
 }
 
-variable "github_repository" {
-  description = "GitHub repository (owner/name) whose main branch may push the watchdog image"
+variable "github_oidc_subject_prefix" {
+  description = "Start of the OIDC subject that GitHub gives this repository's workflows; its main branch may push the watchdog image. It contains the owner's and the repository's IDs, so a renamed or re-created repository gets no access. Read it with: gh api repos/<owner>/<repo>/actions/oidc/customization/sub -q .sub_claim_prefix"
   type        = string
-  default     = "RusFortunat/Minecraft-On-Demand"
+  default     = "repo:RusFortunat@20585425/Minecraft-On-Demand@1284355971"
 }
 
 variable "minecraft_whitelist" {
