@@ -92,7 +92,7 @@ variable "telegram_control_group_id" {
 }
 
 variable "budget_email" {
-  description = "Address for the budget alert. Set in terraform.tfvars (gitignored)."
+  description = "Address for the budget and the other escalated alarms (alarms.tf). Set in terraform.tfvars (gitignored)."
   type        = string
   default     = ""
 

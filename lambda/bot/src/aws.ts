@@ -3,11 +3,16 @@
 import { AutoScalingClient, SetDesiredCapacityCommand } from "@aws-sdk/client-auto-scaling";
 import { DescribeInstancesCommand, DescribeSnapshotsCommand, DescribeVolumesCommand, EC2Client } from "@aws-sdk/client-ec2";
 import { DescribeServicesCommand, ECSClient, UpdateServiceCommand } from "@aws-sdk/client-ecs";
+import { PublishCommand, SNSClient } from "@aws-sdk/client-sns";
 import { GetParameterCommand, PutParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
 import { MS_PER_SECOND, type AwsNames } from "./config.ts";
 
 // Every state but terminated, so that an instance that is shutting down is found too
 const INSTANCE_STATES = ["pending", "running", "shutting-down", "stopping", "stopped"];
+// Marks the bot's own emails, so that its subscription to the topic skips them (terraform/alarms.tf).
+const FROM_BOT = { source: { DataType: "String", StringValue: "bot" } };
+// SNS allows subjects shorter than 100 characters.
+const MAX_SUBJECT_LENGTH = 99;
 
 /** The server's EC2 instance. Times are in seconds since 1970. */
 export interface Instance {
@@ -28,6 +33,8 @@ export interface Aws {
   volumeCreated(): Promise<number>;
   getParameter(name: string): Promise<string>;
   putParameter(name: string, value: string): Promise<void>;
+  /** Email through the alarm topic */
+  sendEmail(subject: string, text: string): Promise<void>;
 }
 
 export function createAws(names: AwsNames): Aws {
@@ -35,6 +42,7 @@ export function createAws(names: AwsNames): Aws {
   const autoscaling = new AutoScalingClient();
   const ec2 = new EC2Client();
   const ssm = new SSMClient();
+  const sns = new SNSClient();
 
   return {
     async serviceDesired() {
@@ -86,6 +94,15 @@ export function createAws(names: AwsNames): Aws {
 
     async putParameter(name, value) {
       await ssm.send(new PutParameterCommand({ Name: name, Value: value, Overwrite: true }));
+    },
+
+    async sendEmail(subject, text) {
+      await sns.send(new PublishCommand({
+        TopicArn: names.alarmTopic,
+        Subject: subject.slice(0, MAX_SUBJECT_LENGTH),
+        Message: text,
+        MessageAttributes: FROM_BOT,
+      }));
     },
   };
 }

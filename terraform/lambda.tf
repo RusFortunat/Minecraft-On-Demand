@@ -93,6 +93,7 @@ resource "aws_lambda_function" "bot" {
       VOLUME_ID                 = aws_ebs_volume.world.id
       BACKUP_NAME               = local.backup_name
       MAX_RUNTIME_HOURS         = tostring(var.max_runtime_hours)
+      ALARM_TOPIC_ARN           = aws_sns_topic.alarms.arn
     }
   }
 

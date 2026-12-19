@@ -388,6 +388,12 @@ data "aws_iam_policy_document" "bot" {
     actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
     resources = ["${aws_cloudwatch_log_group.bot.arn}:*"]
   }
+
+  statement {
+    sid       = "EmailEscalatedAlarms"
+    actions   = ["sns:Publish"]
+    resources = [aws_sns_topic.alarms.arn]
+  }
 }
 
 resource "aws_iam_role_policy" "bot" {

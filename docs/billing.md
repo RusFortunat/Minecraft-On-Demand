@@ -105,8 +105,13 @@ See [When something fails](architecture.md#when-something-fails) for the limits 
 bot's alarms.
 
 **Budget alert:** AWS sends an email when the account's cost for the month passes $25
-including tax (`monthly_budget_usd`), and again at $50. It is free and independent of the
-bot, but it does not stop the server, and AWS cost data can be several hours old.
+including tax (`monthly_budget_usd`), and again at $50, and the bot posts it in the
+control room. The email is free and independent of the bot, but it does not stop the
+server, and AWS cost data can be several hours old.
+
+**Alarms:** the CloudTrail trail for the sign-in alarms costs a few cents a month for its
+logs in S3; its management events are free. The alarm topic's emails and the EventBridge
+rules cost nothing at this volume.
 
 ## Cheaper instance types
 

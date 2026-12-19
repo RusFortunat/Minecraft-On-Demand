@@ -14,7 +14,14 @@ export const AlarmLimit = {
   Stop: 10 * MINUTE,
   // The newest good backup is this old.
   Backup: 8 * DAY,
+  // The server runs, but nobody has been online for this long. The watchdog
+  // stops it after 10 minutes, so this means the watchdog has failed.
+  Idle: HOUR,
 } as const;
+
+// An alarm that can come again and again, such as a wrong webhook secret or root
+// activity, is posted at most once in this time.
+export const ALARM_REPEAT_INTERVAL = HOUR;
 
 /** How long the bot waits for the outside, in milliseconds. The Lambda has 25 seconds in all. */
 export const Timeout = {
@@ -38,6 +45,8 @@ export interface AwsNames {
   asg: string;
   volumeId: string;
   backupName: string;
+  /** SNS topic that emails urgent alarms */
+  alarmTopic: string;
 }
 
 export interface Config {
@@ -72,6 +81,7 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
       asg: get("ASG_NAME"),
       volumeId: get("VOLUME_ID"),
       backupName: get("BACKUP_NAME"),
+      alarmTopic: get("ALARM_TOPIC_ARN"),
     },
   };
 }

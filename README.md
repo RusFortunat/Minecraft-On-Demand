@@ -78,8 +78,9 @@ group.
 | Control room (`telegram_control_group_id`) | Everything: also the players' commands with their answers, why the server stopped, and every alarm |
 
 Without a control room, everything goes to the players' group. Notifications of normal
-events arrive without a sound; alarms start with 🚨 and ring (see
-[Telegram groups](docs/architecture.md#telegram-groups)).
+events arrive without a sound; alarms start with 🚨 and ring; the most serious
+ones also go by email (see [Telegram groups](docs/architecture.md#telegram-groups) and
+[Alarms](docs/architecture.md#alarms)).
 
 1. Create the bot, add it to the groups and store its token in AWS: steps 1 to 4 in
    [#23](https://github.com/RusFortunat/Minecraft-On-Demand/issues/23). Never commit
@@ -87,6 +88,9 @@ events arrive without a sound; alarms start with 🚨 and ring (see
 2. Set both group IDs in `terraform.tfvars` and run `terraform apply`. It creates
    the webhook secret and tells Telegram to send the groups' commands to the bot, so the
    bot works as soon as the apply is done.
+3. After the first apply, AWS emails `budget_email` a confirmation for the alarm topic.
+   Click its link: until then, the budget and the other
+   [escalated alarms](docs/architecture.md#alarms) are not emailed.
 
 To add a group later: add the bot to it, send `/status@<bot username>` there, and read
 the group's ID from the bot's logs. The bot logs every chat it does not know. (`getUpdates`

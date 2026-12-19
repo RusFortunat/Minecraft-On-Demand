@@ -17,6 +17,8 @@ export class FakeAws implements Aws {
   backupAge: number | undefined = DAY;
   volumeAge = 100 * DAY;
   parameters: Record<string, string> = { token: "T", secret: "S", state: "{}" };
+  emails: { subject: string; text: string }[] = [];
+  emailWorks = true;
 
   async serviceDesired() { return this.desired; }
   async setService(count: number) { this.desired = count; }
@@ -28,6 +30,12 @@ export class FakeAws implements Aws {
   async volumeCreated() { return this.now - this.volumeAge; }
   async getParameter(name: string) { return this.parameters[name]; }
   async putParameter(name: string, value: string) { this.parameters[name] = value; }
+  async sendEmail(subject: string, text: string) {
+    if (!this.emailWorks) throw new Error("AuthorizationError");
+    this.emails.push({ subject, text });
+  }
+  /** The bot's state, as it saved it */
+  get state() { return JSON.parse(this.parameters.state); }
 }
 
 export interface Sent {
@@ -52,7 +60,7 @@ export class World {
     this.config = {
       playersGroup: PLAYERS, controlGroup: CONTROL, tokenParam: "token", secretParam: "secret",
       stateParam: "state", serverAddress: "mc.example.com", maxRuntimeHours: 12,
-      aws: { cluster: "c", service: "s", asg: "a", volumeId: "vol", backupName: "world" }, ...config,
+      aws: { cluster: "c", service: "s", asg: "a", volumeId: "vol", backupName: "world", alarmTopic: "topic" }, ...config,
     };
     const ctx: Context = {
       config: this.config,
@@ -88,9 +96,12 @@ export class World {
   }
 
   /** Send a command from Telegram; returns the status code */
-  async send(text: string, { chat = PLAYERS, secret = "S", age = 0, from = { username: "anna" } } = {}) {
+  async send(
+    text: string,
+    { chat = PLAYERS, title = undefined as string | undefined, secret = "S", age = 0, from = { username: "anna" } } = {},
+  ) {
     this.sent = [];
-    const message = { chat: { id: Number(chat) }, from, text, date: this.aws.now - age };
+    const message = { chat: { id: Number(chat), title }, from, text, date: this.aws.now - age };
     const result = await this.handler({
       requestContext: {}, headers: { "x-telegram-bot-api-secret-token": secret },
       body: JSON.stringify({ message }),

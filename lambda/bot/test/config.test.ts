@@ -6,7 +6,7 @@ import { HOUR, readConfig, runtimeLimit } from "../src/config.ts";
 const ENV = {
   TELEGRAM_PLAYERS_GROUP_ID: "-100", TELEGRAM_CONTROL_GROUP_ID: "", TOKEN_PARAM: "token", SECRET_PARAM: "secret",
   STATE_PARAM: "state", SERVER_ADDRESS: "mc.example.com", MAX_RUNTIME_HOURS: "12", ECS_CLUSTER: "c",
-  ECS_SERVICE: "s", ASG_NAME: "a", VOLUME_ID: "vol", BACKUP_NAME: "world",
+  ECS_SERVICE: "s", ASG_NAME: "a", VOLUME_ID: "vol", BACKUP_NAME: "world", ALARM_TOPIC_ARN: "topic",
 };
 
 test("the settings are read from the environment", () => {
@@ -14,7 +14,7 @@ test("the settings are read from the environment", () => {
   assert.equal(config.playersGroup, "-100");
   assert.equal(config.controlGroup, ""); // empty is allowed: no control room
   assert.equal(config.maxRuntimeHours, 12);
-  assert.deepEqual(config.aws, { cluster: "c", service: "s", asg: "a", volumeId: "vol", backupName: "world" });
+  assert.deepEqual(config.aws, { cluster: "c", service: "s", asg: "a", volumeId: "vol", backupName: "world", alarmTopic: "topic" });
 });
 
 test("a missing setting fails at once", () => {

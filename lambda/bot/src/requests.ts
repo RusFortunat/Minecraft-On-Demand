@@ -1,12 +1,13 @@
 // Requests from the internet, which Telegram sends for every command. Trust
 // nothing before the checks.
 import { createHash, timingSafeEqual } from "node:crypto";
-import { ALARM } from "./alarms.ts";
+import { Alarms } from "./alarms.ts";
 import { findCommand } from "./commands.ts";
 import { COMMAND_MAX_AGE, MS_PER_SECOND, Timeout } from "./config.ts";
 import type { Context } from "./context.ts";
-import { alarm, answer, groups } from "./messages.ts";
+import { answer, groups } from "./messages.ts";
 import { Outcome, runCommand } from "./run.ts";
+import { unknownChat, wrongSecret } from "./security.ts";
 
 /** The HTTP status codes the bot answers with. An object instead of an enum, as Node can only strip types. */
 export const HttpStatus = {
@@ -23,7 +24,7 @@ export interface HttpRequest {
 }
 
 interface Message {
-  chat?: { id?: number | string };
+  chat?: { id?: number | string; title?: string };
   from?: { username?: string; first_name?: string };
   text?: string;
   date?: number;
@@ -31,7 +32,10 @@ interface Message {
 
 export async function onTelegram(ctx: Context, request: HttpRequest) {
   const secret = request.headers?.["x-telegram-bot-api-secret-token"] ?? "";
-  if (!sameSecret(secret, await ctx.aws.getParameter(ctx.config.secretParam))) return { statusCode: HttpStatus.Forbidden };
+  if (!sameSecret(secret, await ctx.aws.getParameter(ctx.config.secretParam))) {
+    await wrongSecret(ctx);
+    return { statusCode: HttpStatus.Forbidden };
+  }
 
   // From here on always answer OK, or Telegram sends the command again.
   const done = { statusCode: HttpStatus.Ok };
@@ -40,9 +44,11 @@ export async function onTelegram(ctx: Context, request: HttpRequest) {
     ctx.log("ignored a request that is not JSON");
     return done;
   }
-  const chat = String(message.chat?.id);
+  if (message.chat?.id === undefined) return done; // an update without a chat, such as an edit
+  const chat = String(message.chat.id);
   if (!groups(ctx).includes(chat)) {
     ctx.log(`ignored a message from chat ${chat}`);
+    await unknownChat(ctx, chat, message.chat.title);
     return done;
   }
   const command = findCommand(message.text ?? "");
@@ -60,14 +66,14 @@ export async function onTelegram(ctx: Context, request: HttpRequest) {
       ctx.log(`${command.name} failed: ${result.error}`);
       await Promise.all([
         answer(ctx, chat, command.name, who, "Something went wrong. /status shows the current state."),
-        alarm(ctx, `${ALARM}: ${command.name} by ${who} failed: ${result.error}`),
+        Alarms.CommandFailed.raise(ctx, `${command.name} by ${who} failed: ${result.error}`),
       ]);
       break;
     case Outcome.TimedOut:
       ctx.log(`${command.name} did not finish within ${Timeout.Command} ms`);
       await Promise.all([
         answer(ctx, chat, command.name, who, "This is taking longer than usual. Send /status in a minute to see where it is."),
-        alarm(ctx, `${ALARM}: ${command.name} by ${who} did not finish within ${Timeout.Command / MS_PER_SECOND} seconds. `
+        Alarms.CommandTimedOut.raise(ctx, `${command.name} by ${who} did not finish within ${Timeout.Command / MS_PER_SECOND} seconds. `
           + "AWS may be slow or unreachable; /status shows whether it went through."),
       ]);
       break;

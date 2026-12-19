@@ -185,8 +185,11 @@ The last case is why the watchdog image must be built before the first start (se
 
 ### Alarms
 
-The bot posts each alarm once in the control room, with a sound. Some come from the part
-that fails:
+The bot posts each alarm in the control room, with a sound. **Escalated** alarms, which
+cost money for nothing or may be a break-in, also go by email through the alarm topic
+(`terraform/alarms.tf`), so they reach you even when Telegram is muted or down.
+
+Some come from the part that fails:
 
 - The watchdog: Minecraft did not come up in time, or the server cannot be stopped.
 - The boot script: the world volume could not be set up, or the 13 h limit was reached.
@@ -198,12 +201,34 @@ that fails:
 A part that never started cannot report anything. So the Lambda itself checks every
 5 minutes for:
 
+| Alarm | When | Email |
+|---|---|---|
+| Start failed | The server is on, but not up after 20 minutes | |
+| Stop failed | The server is off, but its instance still exists after 10 minutes. The Lambda also tries to remove it again | yes |
+| Running too long | More than 14 hours, so both automatic limits have failed | yes |
+| Idle | Running with nobody online for more than 1 hour, so the watchdog's idle stop has failed | yes |
+| No backup | The newest good backup is more than 8 days old | |
+
+AWS reports the rest:
+
+| Alarm | From | Email |
+|---|---|---|
+| Budget exceeded | AWS Budgets, at 100 % and 200 % of `monthly_budget_usd`, through the alarm topic | yes, by AWS itself |
+| Out of memory | ECS: a container was killed for lack of memory (EventBridge) | |
+| Root user | CloudTrail: a sign-in or any action as the root user, at most one alarm an hour | yes |
+| Failed sign-in | CloudTrail: a failed sign-in to the AWS console | |
+
+And requests to the bot:
+
 | Alarm | When |
 |---|---|
-| Start failed | The server is on, but not up after 20 minutes |
-| Stop failed | The server is off, but its instance still exists after 10 minutes. The Lambda also tries to remove it again |
-| Running too long | More than 14 hours, so both automatic limits have failed |
-| No backup | The newest good backup is more than 8 days old |
+| Wrong secret | A request to the webhook with a wrong secret, so somebody else knows its address. At most one an hour |
+| Unknown chat | A message from a chat that is neither group, so somebody added the bot there. Once per chat |
+
+Sign-ins and root activity need a CloudTrail trail (`terraform/cloudtrail.tf`), which
+keeps its logs in S3 for 90 days, for a few cents a month. EventBridge sees root
+sign-ins and most others in us-east-1, so a rule there passes them on to the bot's
+region. A sign-in through another region's console endpoint is not seen.
 
 ## Start and stop by hand
 
