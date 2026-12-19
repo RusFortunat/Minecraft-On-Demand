@@ -7,8 +7,13 @@ import { CONTROL, World } from "./fakes.ts";
 test("no alarm in normal use", async () => {
   const world = new World();
   assert.equal(await world.check(), "");
-  await world.running();
+  await world.running(2);
   for (let i = 0; i < 100; i++) {
+    world.laterMinutes(5);
+    assert.equal(await world.check(), "");
+  }
+  world.players = 0; // everybody left
+  for (let i = 0; i < 6; i++) {
     world.laterMinutes(5);
     assert.equal(await world.check(), "");
   }
@@ -80,6 +85,45 @@ test("the runtime alarm", async () => {
   await world.running(3);
   world.aws.instanceAge = 15 * HOUR;
   assert.match(await world.check(), /more than 14 hours/);
+});
+
+test("the idle alarm comes after an hour with nobody online, and only while nobody is", async () => {
+  const world = new World();
+  await world.running(1);
+  world.players = 0;
+  world.laterMinutes(5);
+  await world.check(); // empty from now on
+  world.laterMinutes(55);
+  assert.equal(await world.check(), "");
+  world.players = 1; // somebody came back
+  world.laterMinutes(10);
+  assert.equal(await world.check(), "");
+  world.players = 0;
+  world.laterMinutes(5);
+  await world.check();
+  world.laterMinutes(61);
+  assert.match(await world.check(), /nobody online for more than 60 minutes/);
+});
+
+test("the idle alarm does not count while the server does not answer", async () => {
+  const world = new World();
+  await world.running(0);
+  world.players = null;
+  for (let i = 0; i < 20; i++) {
+    world.laterMinutes(5);
+    assert.ok(!(await world.check()).includes("nobody online"));
+  }
+  assert.equal(world.aws.state.empty_since, undefined);
+});
+
+test("the stop alarm is urgent: it also goes by email", async () => {
+  const world = new World();
+  await world.running();
+  world.aws.desired = 0;
+  await world.check();
+  world.laterMinutes(11);
+  await world.check();
+  assert.match(world.aws.emails[0]?.text ?? "", /still exists and costs money/);
 });
 
 test("the backup alarm", async () => {

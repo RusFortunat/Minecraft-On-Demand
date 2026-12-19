@@ -7,8 +7,14 @@ export interface State {
   stopped_at?: number;
   /** Whether it has answered since it was switched on */
   up?: boolean;
-  /** Alarms already sent, so that each is sent only once */
+  /** Since when nobody has been online, while it runs */
+  empty_since?: number;
+  /** The regular check's alarms that are active and sent, so that each is sent only once */
   alarms?: string[];
+  /** When an alarm that can come again and again was last posted */
+  alarm_times?: Record<string, number>;
+  /** Unknown chats already reported, so that each is reported once */
+  unknown_chats?: string[];
 }
 
 /** Run this with the state, and save the state if it changed. */
@@ -24,11 +30,13 @@ export async function withState<T>(ctx: Context, work: (state: State) => Promise
 export function switchedOn(state: State, now: number) {
   Object.assign(state, { started_at: now, up: false });
   delete state.stopped_at;
+  delete state.empty_since;
 }
 
 export function switchedOff(state: State, now: number) {
   Object.assign(state, { stopped_at: now, up: false });
   delete state.started_at;
+  delete state.empty_since;
 }
 
 export function cameUp(state: State, now: number) {

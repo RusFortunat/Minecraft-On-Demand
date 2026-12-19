@@ -30,7 +30,8 @@ test("an unreachable Telegram fails the apply, without the token", async () => {
 test("a web request cannot register a webhook", async () => {
   const world = new World();
   const result = await world.handler({ requestContext: {}, headers: {}, register_webhook: "https://evil" } as never);
-  assert.deepEqual([result, world.telegramCalls], [{ statusCode: HttpStatus.Forbidden }, []]);
+  assert.deepEqual(result, { statusCode: HttpStatus.Forbidden });
+  assert.ok(!world.telegramCalls.some((c) => c.method === "setWebhook"));
 });
 
 // --- Helpers -----------------------------------------------------------------

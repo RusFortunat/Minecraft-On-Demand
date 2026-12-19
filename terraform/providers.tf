@@ -7,3 +7,15 @@ provider "aws" {
     }
   }
 }
+
+# Where AWS records root sign-ins and most other sign-ins (cloudtrail.tf)
+provider "aws" {
+  alias  = "us_east_1"
+  region = "us-east-1"
+
+  default_tags {
+    tags = {
+      Project = var.project_name
+    }
+  }
+}

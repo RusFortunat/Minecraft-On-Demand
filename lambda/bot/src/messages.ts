@@ -1,20 +1,12 @@
-// Who gets which message, and how.
-//
-// Notifications are normal events: answers to commands, the server being up, the
-// server stopping. Alarms are abnormal ones that need action: something failed or
-// costs money for nothing. Notifications arrive without a sound, except for an
-// answer or "server is up" that somebody is waiting for; alarms always ring.
+// Notifications: normal events, such as answers to commands, the server being up
+// or stopping. They arrive without a sound, except for an answer or "server is up"
+// that somebody is waiting for. Alarms are in alarms.ts.
 //
 // The players' group gets only the answers to its own commands and the server
 // being up. The control room gets everything. Without a control room, its
 // messages go to the players' group.
 import type { Context } from "./context.ts";
 import { sendMessage } from "./telegram.ts";
-
-// Every alarm starts with this, so that it stands out.
-const ALARM_MARK = "🚨";
-
-// --- Notifications -----------------------------------------------------------
 
 /** A normal event, for the control room, without a sound */
 export function notify(ctx: Context, text: string): Promise<boolean> {
@@ -33,14 +25,7 @@ export async function answer(ctx: Context, chat: string, command: string, who: s
   if (chat !== controlRoom(ctx)) await notify(ctx, `Players' group, ${command} by ${who}:\n${text}`);
 }
 
-// --- Alarms ------------------------------------------------------------------
-
-/** An abnormal event that needs action, for the control room, with a sound */
-export function alarm(ctx: Context, text: string): Promise<boolean> {
-  return post(ctx, controlRoom(ctx), `${ALARM_MARK} ${text}`, false);
-}
-
-// --- Helpers -----------------------------------------------------------------
+// --- Helpers, also for alarms.ts ---------------------------------------------
 
 /** Both groups, each once */
 export function groups(ctx: Context): string[] {
@@ -53,7 +38,7 @@ export function controlRoom(ctx: Context): string {
 }
 
 /** Post a text in one chat. Return whether it got there. */
-async function post(ctx: Context, chat: string, text: string, silent: boolean): Promise<boolean> {
+export async function post(ctx: Context, chat: string, text: string, silent: boolean): Promise<boolean> {
   ctx.log(`message${silent ? " (silent)" : ""}: ${text}`);
   if (!chat) {
     ctx.log("not sent: no Telegram group is configured");

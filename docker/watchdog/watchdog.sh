@@ -63,15 +63,16 @@ tell_bot() {
     --payload "$1" /dev/null >/dev/null || log "could not reach the bot"
 }
 
-# Posts a text, but the same one only once.
-last_notice=
-notify_once() {
-  [[ $1 != "$last_notice" ]] || return 0
-  last_notice=$1
-  tell_bot "{\"notify\": \"$1\"}"
+# post_once <notify|alarm> <text>: posts a notification or an alarm in the control
+# room, but the same one only once.
+last_post=
+post_once() {
+  [[ "$1 $2" != "$last_post" ]] || return 0
+  last_post="$1 $2"
+  tell_bot "{\"$1\": \"$2\"}"
 }
 
-# stop_server <reason for the log> <reason for the group>
+# stop_server <reason for the log> <notify|alarm> <reason for the control room>
 stop_server() {
   log "stopping the server: $1"
   # ECS stops this container too, so ignore SIGTERM until both calls are done.
@@ -83,10 +84,10 @@ stop_server() {
     aws autoscaling set-desired-capacity --region "$AWS_REGION" \
       --auto-scaling-group-name "$ASG_NAME" --desired-capacity 0 ||
       log "could not scale in the instance; the capacity provider will do it"
-    notify_once "$2"
+    post_once "$2" "$3"
   else
     log "could not stop the ECS service; will retry"
-    notify_once "ALARM: the watchdog cannot stop the server, so it keeps costing money. It tries again every $POLL_SECONDS seconds."
+    post_once alarm "the watchdog cannot stop the server, so it keeps costing money. It tries again every $POLL_SECONDS seconds."
   fi
   trap 'exit 0' TERM
 }
@@ -125,14 +126,14 @@ while true; do
 
   t=$(now)
   if (($(instance_uptime) >= RUNTIME_LIMIT)); then
-    stop_server "maximum runtime reached" \
+    stop_server "maximum runtime reached" notify \
       "Stopping the server: it has been running for $((RUNTIME_LIMIT / 3600)) hours, which is the limit. Send /start to play on."
   elif $ready && ((t - last_active >= IDLE_LIMIT)); then
-    stop_server "no players for $(((t - last_active) / 60)) min" \
+    stop_server "no players for $(((t - last_active) / 60)) min" notify \
       "Stopping the server: nobody has been online for $((IDLE_LIMIT / 60)) minutes."
   elif ! $ready && ((t - started >= STARTUP_LIMIT)); then
-    stop_server "it did not start within $((STARTUP_LIMIT / 60)) min" \
-      "ALARM: Minecraft did not come up within $((STARTUP_LIMIT / 60)) minutes. Stopping the server."
+    stop_server "it did not start within $((STARTUP_LIMIT / 60)) min" alarm \
+      "Minecraft did not come up within $((STARTUP_LIMIT / 60)) minutes. Stopping the server."
   fi
 
   pause

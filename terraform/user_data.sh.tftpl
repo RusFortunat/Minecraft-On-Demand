@@ -14,7 +14,7 @@ export AWS_REGION="${region}"
 
 log() { echo "world-volume: $*" | tee /dev/console; }
 
-# stop-server <reason>: stops the server and tells the Telegram group why. The
+# stop-server <reason>: stops the server and raises an alarm with the reason. The
 # reason must not contain quotes.
 cat > /usr/local/bin/stop-server <<'EOF'
 #!/bin/bash
@@ -26,7 +26,7 @@ aws autoscaling set-desired-capacity --auto-scaling-group-name "${asg}" \
   --desired-capacity 0
 aws lambda invoke --function-name "${bot}" --invocation-type Event \
   --cli-binary-format raw-in-base64-out \
-  --payload "{\"notify\": \"ALARM: $1\"}" /dev/null > /dev/null || true
+  --payload "{\"alarm\": \"$1\"}" /dev/null > /dev/null || true
 EOF
 chmod +x /usr/local/bin/stop-server
 

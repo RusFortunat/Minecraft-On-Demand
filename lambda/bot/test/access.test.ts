@@ -45,5 +45,6 @@ test("a request that is not JSON is ignored", async () => {
 test("a web request cannot imitate internal calls", async () => {
   const world = new World();
   const result = await world.handler({ requestContext: {}, headers: {}, notify: "hi", event: "up" } as never);
-  assert.deepEqual([result, world.sent], [{ statusCode: HttpStatus.Forbidden }, []]);
+  assert.deepEqual(result, { statusCode: HttpStatus.Forbidden });
+  assert.ok(!world.sent.some((s) => s.text === "hi" || s.text.startsWith("The server is up")));
 });
