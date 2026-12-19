@@ -1,0 +1,121 @@
+// A fake outside world for the tests: AWS, Telegram and Minecraft in memory.
+import type { Aws, Instance } from "../src/aws.ts";
+import { DAY, MINUTE, type Config } from "../src/config.ts";
+import type { Context } from "../src/context.ts";
+import { createHandler } from "../src/handler.ts";
+import type { TelegramAnswer } from "../src/telegram.ts";
+
+export const PLAYERS = "-100";
+export const CONTROL = "-200";
+export const NOW = Date.UTC(2026, 11, 21, 12) / 1000;
+
+export class FakeAws implements Aws {
+  now = NOW;
+  desired = 0;
+  capacity = 0;
+  instanceAge: number | undefined; // seconds, undefined: no instance
+  backupAge: number | undefined = DAY;
+  volumeAge = 100 * DAY;
+  parameters: Record<string, string> = { token: "T", secret: "S", state: "{}" };
+
+  async serviceDesired() { return this.desired; }
+  async setService(count: number) { this.desired = count; }
+  async setCapacity(count: number) { this.capacity = count; }
+  async findInstance(): Promise<Instance | undefined> {
+    return this.instanceAge === undefined ? undefined : { launchedAt: this.now - this.instanceAge, address: "192.0.2.1" };
+  }
+  async newestBackup() { return this.backupAge === undefined ? undefined : this.now - this.backupAge; }
+  async volumeCreated() { return this.now - this.volumeAge; }
+  async getParameter(name: string) { return this.parameters[name]; }
+  async putParameter(name: string, value: string) { this.parameters[name] = value; }
+}
+
+export interface Sent {
+  chat: string;
+  text: string;
+  silent: boolean;
+}
+
+/** The bot with a fake world around it, and helpers to drive it */
+export class World {
+  aws = new FakeAws();
+  players: number | null = null; // what Minecraft answers
+  delivered = true; // whether Telegram accepts messages
+  sent: Sent[] = [];
+  telegramCalls: { token: string; method: string; body: Record<string, unknown> }[] = [];
+  telegramAnswer: TelegramAnswer | Error | undefined; // for other methods than sendMessage
+  logs: string[] = [];
+  config: Config;
+  handler: ReturnType<typeof createHandler>;
+
+  constructor(config: Partial<Config> = {}) {
+    this.config = {
+      playersGroup: PLAYERS, controlGroup: CONTROL, tokenParam: "token", secretParam: "secret",
+      stateParam: "state", serverAddress: "mc.example.com", maxRuntimeHours: 12,
+      aws: { cluster: "c", service: "s", asg: "a", volumeId: "vol", backupName: "world" }, ...config,
+    };
+    const ctx: Context = {
+      config: this.config,
+      aws: this.aws,
+      telegram: async (token, method, body) => {
+        this.telegramCalls.push({ token, method, body: body as Record<string, unknown> });
+        if (method === "sendMessage") {
+          const { chat_id, text, disable_notification } = body as { chat_id: string; text: string; disable_notification: boolean };
+          this.sent.push({ chat: chat_id, text, silent: disable_notification });
+          return { ok: this.delivered, description: this.delivered ? undefined : "Bad Request" };
+        }
+        if (this.telegramAnswer instanceof Error) throw this.telegramAnswer;
+        return this.telegramAnswer ?? { ok: true };
+      },
+      countPlayers: async () => this.players,
+      now: () => this.aws.now,
+      log: (text) => this.logs.push(text),
+    };
+    this.handler = createHandler(ctx);
+  }
+
+  later(seconds: number) {
+    this.aws.now += seconds;
+  }
+
+  laterMinutes(minutes: number) {
+    this.later(minutes * MINUTE);
+  }
+
+  /** The texts sent to this chat since the last clear, joined */
+  to(chat: string): string {
+    return this.sent.filter((s) => s.chat === chat).map((s) => s.text).join(" ");
+  }
+
+  /** Send a command from Telegram; returns the status code */
+  async send(text: string, { chat = PLAYERS, secret = "S", age = 0, from = { username: "anna" } } = {}) {
+    this.sent = [];
+    const message = { chat: { id: Number(chat) }, from, text, date: this.aws.now - age };
+    const result = await this.handler({
+      requestContext: {}, headers: { "x-telegram-bot-api-secret-token": secret },
+      body: JSON.stringify({ message }),
+    });
+    return (result as { statusCode: number }).statusCode;
+  }
+
+  /** Send a command and return the answer in that chat */
+  async ask(text: string, chat = PLAYERS) {
+    await this.send(text, { chat });
+    return this.to(chat);
+  }
+
+  /** Run the regular check and return what it sent anywhere */
+  async check() {
+    this.sent = [];
+    await this.handler({ check: true });
+    return this.sent.map((s) => s.text).join(" ");
+  }
+
+  /** Start the server and let it come up */
+  async running(players = 0) {
+    await this.send("/start");
+    this.aws.instanceAge = 5 * MINUTE;
+    this.players = players;
+    await this.handler({ event: "up" });
+  }
+}

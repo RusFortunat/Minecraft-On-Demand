@@ -49,18 +49,28 @@ resource "aws_lambda_invocation" "bot_webhook" {
   depends_on = [aws_apigatewayv2_route.bot, aws_apigatewayv2_stage.bot, aws_lambda_permission.bot_api, aws_iam_role_policy.bot]
 }
 
+# The TypeScript as it is: Node strips the types itself (NODE_OPTIONS below), and
+# the AWS SDK comes with the runtime, so there is nothing to build. package.json
+# tells Node that the files are ES modules.
 data "archive_file" "bot" {
   type        = "zip"
-  source_file = "${path.module}/../lambda/bot/handler.py"
   output_path = "${path.module}/../lambda/bot/build/bot.zip"
+
+  dynamic "source" {
+    for_each = setunion(fileset("${path.module}/../lambda/bot", "package.json"), fileset("${path.module}/../lambda/bot", "src/*"))
+    content {
+      content  = file("${path.module}/../lambda/bot/${source.value}")
+      filename = source.value
+    }
+  }
 }
 
 resource "aws_lambda_function" "bot" {
   function_name    = local.bot_name
   description      = "Telegram bot that starts, stops and watches the Minecraft server"
   role             = aws_iam_role.bot.arn
-  runtime          = "python3.13"
-  handler          = "handler.handler"
+  runtime          = "nodejs22.x"
+  handler          = "src/index.handler"
   filename         = data.archive_file.bot.output_path
   source_code_hash = data.archive_file.bot.output_base64sha256
   timeout          = 25 # the HTTP API gives up after 30 seconds
@@ -68,17 +78,21 @@ resource "aws_lambda_function" "bot" {
 
   environment {
     variables = {
-      ECS_CLUSTER       = aws_ecs_cluster.main.name
-      ECS_SERVICE       = aws_ecs_service.minecraft.name
-      ASG_NAME          = aws_autoscaling_group.minecraft.name
-      TELEGRAM_GROUP_ID = var.telegram_group_id
-      TOKEN_PARAM       = local.bot_token_parameter
-      SECRET_PARAM      = local.bot_secret_parameter
-      STATE_PARAM       = aws_ssm_parameter.bot_state.name
-      SERVER_ADDRESS    = local.server_hostname
-      VOLUME_ID         = aws_ebs_volume.world.id
-      BACKUP_NAME       = local.backup_name
-      MAX_RUNTIME_HOURS = tostring(var.max_runtime_hours)
+      # Runs the .ts files without a build. Node 22 strips types without the flag
+      # from 22.18 on, so it only matters on an older runtime.
+      NODE_OPTIONS              = "--experimental-strip-types --disable-warning=ExperimentalWarning"
+      ECS_CLUSTER               = aws_ecs_cluster.main.name
+      ECS_SERVICE               = aws_ecs_service.minecraft.name
+      ASG_NAME                  = aws_autoscaling_group.minecraft.name
+      TELEGRAM_PLAYERS_GROUP_ID = var.telegram_players_group_id
+      TELEGRAM_CONTROL_GROUP_ID = var.telegram_control_group_id
+      TOKEN_PARAM               = local.bot_token_parameter
+      SECRET_PARAM              = local.bot_secret_parameter
+      STATE_PARAM               = aws_ssm_parameter.bot_state.name
+      SERVER_ADDRESS            = local.server_hostname
+      VOLUME_ID                 = aws_ebs_volume.world.id
+      BACKUP_NAME               = local.backup_name
+      MAX_RUNTIME_HOURS         = tostring(var.max_runtime_hours)
     }
   }
 

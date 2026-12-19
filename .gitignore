@@ -12,6 +12,9 @@ terraform/backends/*.hcl
 lambda/**/build/
 *.zip
 
+# Node
+node_modules/
+
 # Python
 __pycache__/
 *.pyc
