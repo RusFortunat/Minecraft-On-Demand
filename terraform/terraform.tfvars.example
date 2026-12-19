@@ -9,5 +9,7 @@ minecraft_whitelist = ["YourJavaName"]
 # Gets an email if the monthly AWS cost is unusually high
 budget_email = "you@example.com"
 
-# Group that may use the Telegram bot, see "Telegram bot" in the README
-telegram_group_id = "-1001234567890"
+# Groups that may use the Telegram bot, see "Telegram bot" in the README. The
+# control room also gets every alarm.
+telegram_players_group_id = "-1001234567890"
+telegram_control_group_id = "-1009876543210"

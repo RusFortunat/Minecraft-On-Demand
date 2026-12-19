@@ -14,7 +14,7 @@ started from a Telegram group and stops by itself when nobody is online.
 | `terraform/` | All AWS infrastructure (network, EBS, EC2, ECS, Route 53, Lambda, IAM) |
 | `terraform/bootstrap/` | One-time setup of the S3 bucket that holds Terraform state |
 | `terraform/backends/` | Per-environment backend config (`staging`, `prod`) |
-| `lambda/bot/` | Telegram bot: starts and stops the server, posts messages and alarms |
+| `lambda/bot/` | Telegram bot (TypeScript): starts and stops the server, posts messages and alarms |
 | `docker/minecraft/` | Server config + docker-compose for local testing |
 | `docker/watchdog/` | Sidecar: updates DNS on start, shuts down when idle |
 | `docs/` | Architecture and billing |
@@ -25,6 +25,7 @@ started from a Telegram group and stops by itself when nobody is online.
 - A domain with a Route 53 hosted zone
 - Terraform >= 1.11
 - Docker, only to test the server locally (`docker/minecraft/`)
+- Node.js >= 22.18, only to run the bot's tests (`lambda/bot/`)
 
 ## Terraform state setup
 
@@ -68,15 +69,47 @@ gh workflow run watchdog.yml
 
 ## Telegram bot
 
-1. Create the bot, add it to the group and store its token in AWS: steps 1 to 4 in
+The bot serves two groups. Both may send every command and get the answers in their own
+group.
+
+| Group | Gets |
+|---|---|
+| Players' group (`telegram_players_group_id`) | Only the answers to its own `/start`, `/status` and `/stop`, and the server being up |
+| Control room (`telegram_control_group_id`) | Everything: also the players' commands with their answers, why the server stopped, and every alarm |
+
+Without a control room, everything goes to the players' group. Notifications of normal
+events arrive without a sound; alarms start with 🚨 and ring (see
+[Telegram groups](docs/architecture.md#telegram-groups)).
+
+1. Create the bot, add it to the groups and store its token in AWS: steps 1 to 4 in
    [#23](https://github.com/RusFortunat/Minecraft-On-Demand/issues/23). Never commit
    the token. Terraform never stores it in its state either.
-2. Set `telegram_group_id` in `terraform.tfvars` and run `terraform apply`. It creates
-   the webhook secret and tells Telegram to send the group's commands to the bot, so the
+2. Set both group IDs in `terraform.tfvars` and run `terraform apply`. It creates
+   the webhook secret and tells Telegram to send the groups' commands to the bot, so the
    bot works as soon as the apply is done.
+
+To add a group later: add the bot to it, send `/status@<bot username>` there, and read
+the group's ID from the bot's logs. The bot logs every chat it does not know. (`getUpdates`
+from #23 no longer works once the webhook is set.)
+
+```sh
+aws logs filter-log-events --log-group-name /aws/lambda/minecraft-on-demand-bot \
+  --filter-pattern '"ignored a message from chat"' --query 'events[].message' --output text
+```
+
+If Telegram turns a group into a supergroup, its ID changes to one starting with `-100`.
+Look it up the same way and apply again.
 
 `terraform apply` connects the bot again whenever its address, the token or the secret
 changes. For a new token, store it with `aws ssm put-parameter ... --overwrite` and apply;
 for a new secret, raise `value_wo_version` in `terraform/lambda.tf` and apply.
 
-The bot's tests need neither AWS nor Telegram: `python3 lambda/bot/test_handler.py`
+The bot is TypeScript that Node runs without a build step, so `terraform apply` deploys the
+files as they are. Its tests need neither AWS nor Telegram, only Node 22.18 or later:
+
+```sh
+cd lambda/bot
+npm install    # only for the type check: TypeScript and the AWS SDK's types
+npm test
+npm run check  # type check
+```

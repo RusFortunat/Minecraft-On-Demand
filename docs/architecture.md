@@ -13,7 +13,7 @@ small fixed items. See [billing.md](billing.md) for what that costs.
 2. The bot Lambda switches the ECS service and the Auto Scaling group on.
 3. Auto Scaling launches the EC2 instance, which runs the watchdog and Minecraft.
 4. The watchdog updates the DNS record in Route 53 and tells the bot when the server is ready.
-5. The bot posts the server's address in the group.
+5. The bot posts the server's address in both groups.
 6. Players join. The world is on an EBS volume that stays when the instance is removed.
 7. When nobody is online, the watchdog switches everything off again.
 
@@ -28,11 +28,30 @@ The bot has two more commands, which take the same path through the Lambda:
 
 It also posts [alarms](#alarms) when something goes wrong.
 
+### Telegram groups
+
+The bot serves two groups, and answers each command in the group it came from:
+
+- **Players' group:** only the answers to its own `/start`, `/status` and `/stop`, and
+  the server being up after a start.
+- **Control room:** everything. Its own answers, the players' commands with their
+  answers, the server being up, why it stopped, and every alarm.
+
+Without a control room, everything goes to the players' group.
+
+The bot sends two kinds of messages:
+
+- **Notifications** are normal events, such as the server being up or stopping because
+  nobody is online. They arrive without a sound, except for an answer or "server is up"
+  that somebody is waiting for.
+- **Alarms** are abnormal events that need action: something failed, or the server costs
+  money for nothing. They start with 🚨 and always ring. See [Alarms](#alarms).
+
 ## Components
 
 | Component | What it does | Why it is there |
 |---|---|---|
-| Telegram group | Every member can start, check and stop the server | Friends already use it, and group membership is the access control |
+| Telegram groups | Every member of the players' group or the control room can start, check and stop the server | Friends already use a group, and group membership is the access control. The control room keeps alarms out of the players' chat |
 | HTTP API | Public address that Telegram calls for every command; limited to a few requests per second | Telegram has to reach the Lambda |
 | Bot Lambda | Carries out the commands, posts messages for the other parts, looks for failures every 5 minutes | Runs only for a moment at a time, so nothing has to stay online |
 | ECS service | Keeps 0 or 1 copies of the server task running | Going from 0 to 1 is the on/off switch |
@@ -56,7 +75,7 @@ IP address. Only the game port (TCP 25565) is open, to everyone; there is no SSH
 Players are controlled by the whitelist, which goes by Minecraft account.
 
 The bot's address is public too. The Lambda rejects every request without the secret that
-only Telegram knows, and ignores every chat except the group. Only the Lambda can read the
+only Telegram knows, and ignores every chat except the two groups. Only the Lambda can read the
 bot token: the watchdog, the boot script and the backup job ask it to post for them.
 
 ### Why EC2
@@ -95,8 +114,8 @@ The watchdog checks the server every 30 seconds and stops it when:
 3. The instance is held back until the task has stopped. Then it is terminated, its own
    disk is deleted, and the world volume is free for the next start.
 
-The bot tells the group why the server stops. `/stop` does the same, but is refused while
-people are playing.
+The bot tells the control room why the server stops. `/stop` does the same, but is refused
+while people are playing.
 
 ## Storage and backups
 
@@ -166,11 +185,15 @@ The last case is why the watchdog image must be built before the first start (se
 
 ### Alarms
 
-The bot posts each alarm once in the Telegram group. Some come from the part that fails:
+The bot posts each alarm once in the control room, with a sound. Some come from the part
+that fails:
 
 - The watchdog: Minecraft did not come up in time, or the server cannot be stopped.
 - The boot script: the world volume could not be set up, or the 13 h limit was reached.
 - The backup job: the backup failed, with the damaged files.
+- The bot: a command failed, with the error, or did not finish within 12 seconds. The
+  group that sent it gets a short answer. Telegram always gets HTTP 200, since any other
+  code makes it send the command again.
 
 A part that never started cannot report anything. So the Lambda itself checks every
 5 minutes for:

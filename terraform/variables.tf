@@ -79,8 +79,14 @@ variable "minecraft_whitelist" {
   }
 }
 
-variable "telegram_group_id" {
-  description = "ID of the Telegram group that may use the bot (a negative number, in quotes). While empty, the bot ignores all commands and only logs its messages. Set in terraform.tfvars (gitignored)."
+variable "telegram_players_group_id" {
+  description = "ID of the players' Telegram group (a negative number, in quotes). It may use the bot, but gets only the answers to its own commands and the server being up. While both groups are empty, the bot ignores all commands and only logs its messages. Set in terraform.tfvars (gitignored)."
+  type        = string
+  default     = ""
+}
+
+variable "telegram_control_group_id" {
+  description = "ID of the control room Telegram group (a negative number, in quotes). It may use the bot and gets every message: its own answers, the players' commands, the server being up or stopped, backups and all alarms. While empty, these go to the players' group. Set in terraform.tfvars (gitignored)."
   type        = string
   default     = ""
 }
