@@ -1,5 +1,5 @@
 # Alarms that come from AWS itself, and the alarm topic that emails the
-# escalated ones. The bot posts every alarm in the control room (lambda/bot/src/alarms.ts).
+# escalated ones. The bot posts every alarm in the control room (lambda/server-control/src/alarms/alarms.ts).
 #
 #   AWS Budgets ──> alarm topic ──> email
 #                       │
@@ -25,18 +25,18 @@ resource "aws_sns_topic_subscription" "alarm_email" {
   endpoint  = var.budget_email
 }
 
-# Everything but what the bot published itself (marked "source": "bot", lambda/bot/src/aws.ts)
-resource "aws_sns_topic_subscription" "alarm_bot" {
+# Everything but what the bot published itself (marked "source": "bot", lambda/server-control/src/server/aws/bot.ts)
+resource "aws_sns_topic_subscription" "alarm_server_control" {
   topic_arn     = aws_sns_topic.alarms.arn
   protocol      = "lambda"
-  endpoint      = aws_lambda_function.bot.arn
+  endpoint      = aws_lambda_function.server_control.arn
   filter_policy = jsonencode({ source = [{ exists = false }] })
 }
 
-resource "aws_lambda_permission" "bot_alarms" {
+resource "aws_lambda_permission" "server_control_alarms" {
   statement_id  = "AllowAlarmTopic"
   action        = "lambda:InvokeFunction"
-  function_name = aws_lambda_function.bot.function_name
+  function_name = aws_lambda_function.server_control.function_name
   principal     = "sns.amazonaws.com"
   source_arn    = aws_sns_topic.alarms.arn
 }
@@ -97,13 +97,13 @@ resource "aws_cloudwatch_event_rule" "out_of_memory" {
 
 resource "aws_cloudwatch_event_target" "out_of_memory" {
   rule = aws_cloudwatch_event_rule.out_of_memory.name
-  arn  = aws_lambda_function.bot.arn
+  arn  = aws_lambda_function.server_control.arn
 }
 
-resource "aws_lambda_permission" "bot_out_of_memory" {
+resource "aws_lambda_permission" "server_control_out_of_memory" {
   statement_id  = "AllowOutOfMemoryRule"
   action        = "lambda:InvokeFunction"
-  function_name = aws_lambda_function.bot.function_name
+  function_name = aws_lambda_function.server_control.function_name
   principal     = "events.amazonaws.com"
   source_arn    = aws_cloudwatch_event_rule.out_of_memory.arn
 }

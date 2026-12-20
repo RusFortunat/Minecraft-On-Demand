@@ -131,3 +131,21 @@ variable "max_runtime_hours" {
   type        = number
   default     = 12
 }
+
+# --- Authorization server and MCP server (auth.tf, mcp.tf) ------------------
+variable "github_oauth_client_id" {
+  description = "Client ID of the GitHub OAuth App that people sign in with at the authorization server. Not a secret; its client secret is stored in SSM by hand (docs/authorization.md)."
+  type        = string
+  default     = ""
+}
+
+variable "mcp_users" {
+  description = "GitHub logins that may use the MCP server, each with its role: \"owner\" (every tool) or \"player\" (status, players, start, stop)."
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition     = alltrue([for role in values(var.mcp_users) : contains(["owner", "player"], role)])
+    error_message = "Each role in mcp_users must be \"owner\" or \"player\"."
+  }
+}

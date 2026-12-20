@@ -86,8 +86,9 @@ Expected to be zero or a few cents at this size.
 | Traffic into AWS | free | |
 | CloudWatch Logs | $0.63 per GB written, $0.0324 per GB-month stored | Two small text logs, kept for 7 days |
 | Route 53 queries | $0.40 per million | A few hundred a day |
-| Bot Lambda | $0.20 per million requests, $0.0000167 per GB-second | Free up to 1 million requests and 400,000 GB-seconds a month. The check every 5 minutes is about 9,000 short requests |
-| HTTP API for the bot | $1.20 per million requests | One request per command |
+| Server-control Lambda | $0.20 per million requests, $0.0000167 per GB-second | Free up to 1 million requests and 400,000 GB-seconds a month. The check every 5 minutes is about 9,000 short requests |
+| HTTP API | $1.20 per million requests | One request per command, a few per MCP tool call |
+| Auth Lambda and its DynamoDB table | Lambda as above; DynamoDB about $1 per million writes | Pennies at most: a write per sign-in and per hour of use. MCP tool calls run in the server-control Lambda |
 | Bot token in SSM Parameter Store | free (standard tier) | |
 | Telegram bot | free | |
 

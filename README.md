@@ -2,10 +2,12 @@
 
 On-demand Minecraft server on AWS. The server runs on ECS with an EC2 instance
 (`m8azn.xlarge`: 4 cores, up to 5 GHz, 16 GB) that exists only while someone plays. It is
-started from a Telegram group and stops by itself when nobody is online.
+started from a Telegram group or an AI assistant, and stops by itself when nobody is online.
 
 - [Architecture](docs/architecture.md): how it works, start and stop, failure cases
 - [Billing](docs/billing.md): what it costs, about $14 to $21 a month for 10 to 20 hours of play
+- [MCP server](docs/mcp.md): start, stop and check the server from Claude, ChatGPT and other AI clients
+- [Authorization server](docs/authorization.md): how people sign in with GitHub, and the tokens
 
 ## Layout
 
@@ -14,10 +16,13 @@ started from a Telegram group and stops by itself when nobody is online.
 | `terraform/` | All AWS infrastructure (network, EBS, EC2, ECS, Route 53, Lambda, IAM) |
 | `terraform/bootstrap/` | One-time setup of the S3 bucket that holds Terraform state |
 | `terraform/backends/` | Per-environment backend config (`staging`, `prod`) |
-| `lambda/bot/` | Telegram bot (TypeScript): starts and stops the server, posts messages and alarms |
+| `lambda/server-control/` | Server control (TypeScript): the Telegram bot, alarms and checks; starts and stops the server |
+| `lambda/server-control/src/mcp/` | MCP server for AI clients, in the same Lambda ([docs/mcp.md](docs/mcp.md)) |
+| `lambda/auth/` | Authorization server: GitHub sign-in and tokens, its own Lambda ([docs/authorization.md](docs/authorization.md)) |
+| `lambda/shared/` | Code that both Lambdas use: HTTP helpers, JWTs, units of time |
 | `docker/minecraft/` | Server config + docker-compose for local testing |
 | `docker/watchdog/` | Sidecar: updates DNS on start, shuts down when idle |
-| `docs/` | Architecture and billing |
+| `docs/` | Architecture, billing, the MCP server and the authorization server |
 | `.github/workflows/` | Builds and pushes the watchdog image |
 
 ## Prerequisites
@@ -25,7 +30,7 @@ started from a Telegram group and stops by itself when nobody is online.
 - A domain with a Route 53 hosted zone
 - Terraform >= 1.11
 - Docker, only to test the server locally (`docker/minecraft/`)
-- Node.js >= 22.18, only to run the bot's tests (`lambda/bot/`)
+- Node.js >= 22.18, only to run the Lambdas' tests (`lambda/server-control/`, `lambda/auth/`)
 
 ## Terraform state setup
 
@@ -97,7 +102,7 @@ the group's ID from the bot's logs. The bot logs every chat it does not know. (`
 from #23 no longer works once the webhook is set.)
 
 ```sh
-aws logs filter-log-events --log-group-name /aws/lambda/minecraft-on-demand-bot \
+aws logs filter-log-events --log-group-name /aws/lambda/minecraft-on-demand-server-control \
   --filter-pattern '"ignored a message from chat"' --query 'events[].message' --output text
 ```
 
@@ -108,12 +113,25 @@ Look it up the same way and apply again.
 changes. For a new token, store it with `aws ssm put-parameter ... --overwrite` and apply;
 for a new secret, raise `value_wo_version` in `terraform/lambda.tf` and apply.
 
-The bot is TypeScript that Node runs without a build step, so `terraform apply` deploys the
-files as they are. Its tests need neither AWS nor Telegram, only Node 22.18 or later:
+The Lambdas are TypeScript that Node runs without a build step, so `terraform apply`
+deploys the files as they are. Their tests need neither AWS, Telegram nor GitHub, only
+Node 22.18 or later. The same in `lambda/auth/`:
 
 ```sh
-cd lambda/bot
+cd lambda/server-control
 npm install    # only for the type check: TypeScript and the AWS SDK's types
 npm test
 npm run check  # type check
 ```
+
+## MCP server
+
+People you trust can start, stop and check the server from their AI assistant: Claude,
+ChatGPT, Cursor and other clients of the Model Context Protocol. They sign in with GitHub
+at the project's own authorization server; only the logins in `mcp_users` get in, as a
+player (status, players, start, stop) or the owner (also logs, backups and costs).
+
+Setup in short: create a GitHub OAuth App and store its secret in SSM, set
+`github_oauth_client_id` and `mcp_users` in `terraform.tfvars`, apply, then set the app's
+callback URL to `terraform output oauth_callback_url`. The tools and the protocol are in
+[docs/mcp.md](docs/mcp.md), the sign-in in [docs/authorization.md](docs/authorization.md).

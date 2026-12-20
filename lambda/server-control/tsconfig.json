@@ -1,0 +1,16 @@
+// Type check only (npm run check). Node runs the .ts files itself, so the code
+// may use only TypeScript that it can strip: no enums, namespaces or the like.
+{
+  "compilerOptions": {
+    "target": "es2023",
+    "module": "nodenext",
+    "types": ["node"],
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true
+  },
+  "include": ["src", "test"]
+}

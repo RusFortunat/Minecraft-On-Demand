@@ -52,7 +52,7 @@ resource "aws_launch_template" "backup" {
     keep              = var.backup_count
     wait_hours        = var.max_runtime_hours + 1 # the server is off by then
     log_group         = aws_cloudwatch_log_group.minecraft.name
-    bot               = local.bot_name
+    bot               = local.server_control_name
     check_world       = file("${path.module}/backup/check_world.py")
   }))
 

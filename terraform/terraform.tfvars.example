@@ -13,3 +13,11 @@ budget_email = "you@example.com"
 # control room also gets every alarm.
 telegram_players_group_id = "-1001234567890"
 telegram_control_group_id = "-1009876543210"
+
+# Sign-in (docs/authorization.md): the GitHub OAuth App's client ID. MCP server
+# (docs/mcp.md): who may use it, and as what
+github_oauth_client_id = ""
+mcp_users = {
+  # "your-github-login" = "owner"
+  # "a-friend"          = "player"
+}

@@ -7,10 +7,10 @@ small fixed items. See [billing.md](billing.md) for what that costs.
 > **Status:** everything is written, but not deployed yet. The first real run is the
 > full test (issue #10).
 
-![Architecture: a Telegram command reaches the bot Lambda, which starts the EC2 instance through ECS; the watchdog reports through the bot when the server is ready, players join, and the watchdog stops it when idle](architecture.svg)
+![Architecture: a Telegram command reaches the server-control Lambda, which starts the EC2 instance through ECS; the watchdog reports through the bot when the server is ready, players join, and the watchdog stops it when idle](architecture.svg)
 
 1. Someone sends `/start` in the Telegram group.
-2. The bot Lambda switches the ECS service and the Auto Scaling group on.
+2. The server-control Lambda switches the ECS service and the Auto Scaling group on.
 3. Auto Scaling launches the EC2 instance, which runs the watchdog and Minecraft.
 4. The watchdog updates the DNS record in Route 53 and tells the bot when the server is ready.
 5. The bot posts the server's address in both groups.
@@ -52,8 +52,9 @@ The bot sends two kinds of messages:
 | Component | What it does | Why it is there |
 |---|---|---|
 | Telegram groups | Every member of the players' group or the control room can start, check and stop the server | Friends already use a group, and group membership is the access control. The control room keeps alarms out of the players' chat |
-| HTTP API | Public address that Telegram calls for every command; limited to a few requests per second | Telegram has to reach the Lambda |
-| Bot Lambda | Carries out the commands, posts messages for the other parts, looks for failures every 5 minutes | Runs only for a moment at a time, so nothing has to stay online |
+| HTTP API | The project's public address: Telegram's webhook, the [MCP server](mcp.md) and the [sign-in](authorization.md); every route limited to a few requests per second | Telegram and AI clients have to reach the Lambdas |
+| Server-control Lambda | The Telegram bot: carries out the commands, posts messages for the other parts, looks for failures every 5 minutes. Also the [MCP server](mcp.md), which lets AI clients of trusted people start, stop and check the server | Runs only for a moment at a time, so nothing has to stay online. The MCP server is a layer on the bot's commands, so the same rules apply |
+| Auth Lambda | The [authorization server](authorization.md): signs people in with GitHub and gives AI clients tokens | Only it holds the signing key and GitHub's secret; it knows nothing of Minecraft |
 | ECS service | Keeps 0 or 1 copies of the server task running | Going from 0 to 1 is the on/off switch |
 | Capacity provider and Auto Scaling group | Start an instance when the task needs one; at most one | The instance exists only while it is needed |
 | EC2 instance | Runs the task | Fast CPU, see [Why EC2](#why-ec2) |

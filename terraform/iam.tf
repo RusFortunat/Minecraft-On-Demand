@@ -19,7 +19,7 @@ data "aws_iam_policy_document" "stop_server" {
   statement {
     sid       = "PostThroughBot"
     actions   = ["lambda:InvokeFunction"]
-    resources = [aws_lambda_function.bot.arn]
+    resources = [aws_lambda_function.server_control.arn]
   }
 
   statement {
@@ -259,7 +259,7 @@ data "aws_iam_policy_document" "backup" {
   statement {
     sid       = "PostThroughBot"
     actions   = ["lambda:InvokeFunction"]
-    resources = [aws_lambda_function.bot.arn]
+    resources = [aws_lambda_function.server_control.arn]
   }
 }
 
@@ -331,8 +331,9 @@ resource "aws_iam_role_policy" "backup_schedule" {
   policy = data.aws_iam_policy_document.backup_schedule.json
 }
 
-# --- Telegram bot role ------------------------------------------------------
-# Can start and stop this one server, see its state, and read the bot token.
+# --- Server control role ----------------------------------------------------
+# Can start and stop this one server, see its state, and read the bot token. For
+# the MCP server in the same Lambda also the server's logs and the budget.
 data "aws_iam_policy_document" "lambda_assume" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -344,12 +345,12 @@ data "aws_iam_policy_document" "lambda_assume" {
   }
 }
 
-resource "aws_iam_role" "bot" {
-  name               = local.bot_name
+resource "aws_iam_role" "server_control" {
+  name               = local.server_control_name
   assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
 }
 
-data "aws_iam_policy_document" "bot" {
+data "aws_iam_policy_document" "server_control" {
   statement {
     sid       = "StartAndStopService"
     actions   = ["ecs:DescribeServices", "ecs:UpdateService"]
@@ -386,7 +387,7 @@ data "aws_iam_policy_document" "bot" {
   statement {
     sid       = "WriteLogs"
     actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
-    resources = ["${aws_cloudwatch_log_group.bot.arn}:*"]
+    resources = ["${aws_cloudwatch_log_group.server_control.arn}:*"]
   }
 
   statement {
@@ -394,31 +395,89 @@ data "aws_iam_policy_document" "bot" {
     actions   = ["sns:Publish"]
     resources = [aws_sns_topic.alarms.arn]
   }
-}
 
-resource "aws_iam_role_policy" "bot" {
-  name   = "minecraft-bot"
-  role   = aws_iam_role.bot.id
-  policy = data.aws_iam_policy_document.bot.json
-}
-
-# Lets EventBridge Scheduler run the bot's regular check.
-resource "aws_iam_role" "bot_check" {
-  name               = "${local.bot_name}-check"
-  assume_role_policy = data.aws_iam_policy_document.scheduler_assume.json
-}
-
-data "aws_iam_policy_document" "bot_check" {
+  # The MCP server's logs tool
   statement {
-    actions   = ["lambda:InvokeFunction"]
-    resources = [aws_lambda_function.bot.arn]
+    sid       = "ReadServerLogs"
+    actions   = ["logs:FilterLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.minecraft.arn}:*"]
+  }
+
+  # The MCP server's costs tool
+  statement {
+    sid       = "ReadBudget"
+    actions   = ["budgets:ViewBudget"]
+    resources = ["arn:aws:budgets::${data.aws_caller_identity.current.account_id}:budget/${aws_budgets_budget.monthly.name}"]
   }
 }
 
-resource "aws_iam_role_policy" "bot_check" {
-  name   = "run-bot-check"
-  role   = aws_iam_role.bot_check.id
-  policy = data.aws_iam_policy_document.bot_check.json
+resource "aws_iam_role_policy" "server_control" {
+  name   = "minecraft-server-control"
+  role   = aws_iam_role.server_control.id
+  policy = data.aws_iam_policy_document.server_control.json
+}
+
+# Lets EventBridge Scheduler run the regular check.
+resource "aws_iam_role" "server_control_check" {
+  name               = "${local.server_control_name}-check"
+  assume_role_policy = data.aws_iam_policy_document.scheduler_assume.json
+}
+
+data "aws_iam_policy_document" "server_control_check" {
+  statement {
+    actions   = ["lambda:InvokeFunction"]
+    resources = [aws_lambda_function.server_control.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "server_control_check" {
+  name   = "run-server-control-check"
+  role   = aws_iam_role.server_control_check.id
+  policy = data.aws_iam_policy_document.server_control_check.json
+}
+
+# --- Authorization server role ---------------------------------------------
+# Reads its signing key and the GitHub app's secret, remembers used tokens, and
+# asks the server-control Lambda to post in the control room. Nothing of the
+# Minecraft server.
+resource "aws_iam_role" "auth" {
+  name               = local.auth_name
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
+}
+
+data "aws_iam_policy_document" "auth" {
+  statement {
+    sid     = "ReadSecrets"
+    actions = ["ssm:GetParameter"]
+    resources = [
+      for name in [local.github_secret_parameter, local.auth_key_parameter] :
+      "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter${name}"
+    ]
+  }
+
+  statement {
+    sid       = "UseTokensOnce"
+    actions   = ["dynamodb:PutItem"]
+    resources = [aws_dynamodb_table.auth_tokens.arn]
+  }
+
+  statement {
+    sid       = "NotifyThroughBot"
+    actions   = ["lambda:InvokeFunction"]
+    resources = [aws_lambda_function.server_control.arn]
+  }
+
+  statement {
+    sid       = "WriteLogs"
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.auth.arn}:*"]
+  }
+}
+
+resource "aws_iam_role_policy" "auth" {
+  name   = "minecraft-auth"
+  role   = aws_iam_role.auth.id
+  policy = data.aws_iam_policy_document.auth.json
 }
 
 # --- GitHub Actions: pushing the watchdog image ------------------------------
