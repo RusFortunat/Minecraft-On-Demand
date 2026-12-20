@@ -1,5 +1,7 @@
 # Local testing of the server image before deploying to AWS.
 # Run: docker compose up   -> connect to localhost:25565
+# Put the mod files into ./mods first (gitignored); the image copies them into
+# ./data/mods at every start.
 services:
   minecraft:
     image: itzg/minecraft-server:latest
@@ -7,8 +9,7 @@ services:
       - "25565:25565"
     environment:
       EULA: "TRUE"
-      TYPE: "VANILLA"
-      MEMORY: "3G"
+      MEMORY: "8G"
     env_file:
       - server.env
       # Local-only settings (whitelist), gitignored
@@ -16,3 +17,4 @@ services:
         required: false
     volumes:
       - ./data:/data
+      - ./mods:/mods:ro

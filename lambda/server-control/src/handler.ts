@@ -9,7 +9,9 @@
  *     room, or {"event": "up"} in both groups when the server is ready (telegram/messages.ts, alarms/alarms.ts)
  *   - by a schedule every few minutes: {"check": true}, to find failures that
  *     nobody else can report, such as an instance that never started (alarms/check.ts)
- *   - by EventBridge, when a container ran out of memory (alarms/events.ts), or for AWS
+ *   - by EventBridge, when the server's instance is removed, so that the server is
+ *     really off (telegram/messages.ts), when a container ran out of memory
+ *     (alarms/events.ts), or for AWS
  *     sign-ins and root activity from CloudTrail (alarms/security.ts)
  *   - by SNS, when the AWS budget is exceeded (alarms/events.ts)
  *   - by `terraform apply`: {"register_webhook": "<its URL>"}, to tell Telegram
@@ -24,7 +26,7 @@ import { check } from "./alarms/check.ts";
 import { MAX_TEXT_LENGTH } from "./config.ts";
 import { budgetExceeded, containerStopped, type SnsMessage, type TaskStopped } from "./alarms/events.ts";
 import type { Context } from "./context.ts";
-import { notify, serverUp } from "./telegram/messages.ts";
+import { notify, serverOff, serverUp } from "./telegram/messages.ts";
 import { onTelegram, type HttpRequest } from "./telegram/requests.ts";
 import { awsActivity, type CloudTrailEvent } from "./alarms/security.ts";
 import { cameUp, withState } from "./state.ts";
@@ -33,6 +35,7 @@ import { registerWebhook } from "./telegram/api.ts";
 /** How AWS marks the events it sends. Facts about AWS, not settings, so they are not in config.ts. */
 const AwsEventMark = {
   Ecs: "aws.ecs", // EventBridge "source" of ECS events
+  AutoScaling: "aws.autoscaling", // the instance is removed; the rule sends nothing else
   CloudTrail: /via CloudTrail$/, // EventBridge "detail-type": "AWS Console Sign In via CloudTrail", "AWS API Call via CloudTrail"
   Sns: "aws:sns", // "EventSource" of an SNS record
 } as const;
@@ -48,6 +51,7 @@ export const Call = {
   RegisterWebhook: "registerWebhook",
   Check: "check",
   ServerUp: "serverUp",
+  ServerOff: "serverOff",
   Notify: "notify",
   ReportedAlarm: "reportedAlarm",
   ContainerStopped: "containerStopped",
@@ -79,7 +83,7 @@ type Classified =
   | { call: typeof Call.ContainerStopped; task: TaskStopped }
   | { call: typeof Call.AwsActivity; activity: CloudTrailEvent }
   | { call: typeof Call.Budget; message: SnsMessage }
-  | { call: typeof Call.Check | typeof Call.ServerUp | typeof Call.Unknown };
+  | { call: typeof Call.Check | typeof Call.ServerUp | typeof Call.ServerOff | typeof Call.Unknown };
 
 /** mcp: the MCP server (mcp/handler.ts), which answers the requests for it */
 export function createHandler(ctx: Context, mcp: Handler) {
@@ -98,6 +102,9 @@ export function createHandler(ctx: Context, mcp: Handler) {
       case Call.ServerUp:
         await serverUp(ctx);
         await withState(ctx, async (state) => cameUp(state, ctx.now()));
+        return null;
+      case Call.ServerOff:
+        await serverOff(ctx);
         return null;
       case Call.Notify:
         await notify(ctx, classified.text);
@@ -135,6 +142,7 @@ export function classify(event: HttpRequest | InternalEvent): Classified {
   if (event.event === "up") return { call: Call.ServerUp };
   if (event.alarm) return { call: Call.ReportedAlarm, text: textOf(event.alarm) };
   if (event.notify) return { call: Call.Notify, text: textOf(event.notify) };
+  if (event.source === AwsEventMark.AutoScaling) return { call: Call.ServerOff };
   if (event.source === AwsEventMark.Ecs) return { call: Call.ContainerStopped, task: (event.detail ?? {}) as TaskStopped };
   if (AwsEventMark.CloudTrail.test(event["detail-type"] ?? "")) {
     return { call: Call.AwsActivity, activity: (event.detail ?? {}) as CloudTrailEvent };

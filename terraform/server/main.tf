@@ -23,6 +23,7 @@ module "server" {
   minecraft_whitelist   = var.minecraft_whitelist
   instance_type         = var.instance_type
   task_memory           = var.task_memory
+  java_heap_memory      = var.java_heap_memory
   shutdown_idle_minutes = var.shutdown_idle_minutes
   max_runtime_hours     = var.max_runtime_hours
 

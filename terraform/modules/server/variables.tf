@@ -34,6 +34,11 @@ variable "task_memory" {
   type        = number
 }
 
+variable "java_heap_memory" {
+  description = "Minecraft's Java heap in MiB"
+  type        = number
+}
+
 variable "shutdown_idle_minutes" {
   description = "Minutes with zero players before the watchdog stops the server"
   type        = number

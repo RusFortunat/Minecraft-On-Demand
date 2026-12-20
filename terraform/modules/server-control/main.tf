@@ -131,3 +131,31 @@ resource "aws_scheduler_schedule" "server_control_check" {
     input    = jsonencode({ check = true })
   }
 }
+
+# --- The server is off ------------------------------------------------------
+# Tells the control room when the instance is really gone, after any kind of
+# stop: /stop, the MCP server, the watchdog, or the check trying again. Found by
+# the group's name, so the rule stays while the server stack is destroyed.
+resource "aws_cloudwatch_event_rule" "instance_removed" {
+  name        = "${var.name}-instance-removed"
+  description = "The Minecraft server's instance was terminated"
+
+  event_pattern = jsonencode({
+    source        = ["aws.autoscaling"]
+    "detail-type" = ["EC2 Instance Terminate Successful"]
+    detail        = { AutoScalingGroupName = [var.autoscaling_group_name] }
+  })
+}
+
+resource "aws_cloudwatch_event_target" "instance_removed" {
+  rule = aws_cloudwatch_event_rule.instance_removed.name
+  arn  = aws_lambda_function.server_control.arn
+}
+
+resource "aws_lambda_permission" "server_control_instance_removed" {
+  statement_id  = "AllowInstanceRemovedRule"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.server_control.function_name
+  principal     = "events.amazonaws.com"
+  source_arn    = aws_cloudwatch_event_rule.instance_removed.arn
+}

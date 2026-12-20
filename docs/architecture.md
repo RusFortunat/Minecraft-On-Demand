@@ -82,7 +82,8 @@ bot token: the watchdog, the boot script and the backup job ask it to post for t
 ### Why EC2
 
 Minecraft's main loop is mostly single-threaded, so clock speed matters most.
-Fargate cannot select the CPU; `m8azn.xlarge` has 4 cores that run at up to 5 GHz.
+Fargate cannot select the CPU; `r8a.xlarge` has 4 cores that run at up to 4.5 GHz, and 32 GB for
+the modpack's 16 GB Java heap.
 
 ## Start sequence
 
@@ -114,6 +115,8 @@ The watchdog checks the server every 30 seconds and stops it when:
 2. ECS tells Minecraft to stop. It gets up to 120 seconds to save the world.
 3. The instance is held back until the task has stopped. Then it is terminated, its own
    disk is deleted, and the world volume is free for the next start.
+4. Auto Scaling reports the instance as terminated, and the bot posts "The server is off"
+   in the control room, silently, whatever stopped it.
 
 The bot tells the control room why the server stops. `/stop` does the same, but is refused
 while people are playing.
@@ -171,10 +174,13 @@ aws ec2 create-volume --region eu-central-1 --availability-zone eu-central-1a \
   --tag-specifications \
   'ResourceType=volume,Tags=[{Key=Name,Value=minecraft-on-demand-world-check}]'
 
-# 2. fill it: put the new volume ID and the archive's name into restore.sh (below), then
-aws ec2 run-instances --region eu-central-1 \
+# 2. fill it: put the new volume ID and the archive's key into
+#    terraform/modules/backup/restore.sh (don't commit them), then from the project root
+aws ec2 run-instances --no-cli-pager --region eu-central-1 \
   --launch-template LaunchTemplateName=minecraft-on-demand-backup \
-  --user-data file://restore.sh --query 'Instances[0].InstanceId' --output text
+  --user-data file://terraform/modules/backup/restore.sh \
+  --query 'Instances[0].InstanceId' --output text
+
 # the instance terminates itself when done; its result is in /var/log/cloud-init-output.log
 # (EC2 console: Actions > Monitor > Get system log)
 
@@ -185,31 +191,6 @@ terraform state rm module.server_storage.aws_ebs_volume.world
 terraform import module.server_storage.aws_ebs_volume.world <new-volume-id>
 terraform apply
 terraform -chdir=../server apply
-```
-
-`restore.sh`:
-
-```sh
-#!/bin/bash
-set -euo pipefail
-trap 'shutdown -h now' EXIT
-volume=<new-volume-id>
-archive=s3://minecraft-on-demand-backups-<account-id>/world/<time>.tar.zst
-export AWS_REGION=eu-central-1
-dnf install -y -q zstd
-token=$(curl -sf -X PUT http://169.254.169.254/latest/api/token \
-  -H "X-aws-ec2-metadata-token-ttl-seconds: 300")
-instance=$(curl -sf -H "X-aws-ec2-metadata-token: $token" \
-  http://169.254.169.254/latest/meta-data/instance-id)
-aws ec2 attach-volume --volume-id "$volume" --instance-id "$instance" --device /dev/sdf
-serial=$(echo "$volume" | tr -d -)
-until device=$(lsblk -dno PATH,SERIAL | awk -v s="$serial" '$2 == s { print $1 }') \
-  && [ -n "$device" ]; do sleep 2; done
-mkfs.xfs -q "$device"
-mkdir -p /mnt/world && mount "$device" /mnt/world
-aws s3 cp "$archive" - | zstd -d | tar -C /mnt/world --numeric-owner -x
-umount /mnt/world
-echo "restore done: $(basename "$archive")"
 ```
 
 When the restored world is fine, delete the old volume in the AWS console. It is billed
@@ -226,7 +207,7 @@ until then.
 | The watchdog crashes | ECS restarts the whole task, which disconnects players | 12 h limit, once the watchdog runs again |
 | An AWS call by the watchdog fails | It is logged and retried after 30 seconds | Retries until it works |
 | The instance fails | The Auto Scaling group replaces it and ECS starts the task again | The limits above, counted from the new boot |
-| AWS has no free `m8azn.xlarge` | The server does not start; AWS keeps trying in the volume's zone | No instance, so no instance cost |
+| AWS has no free `r8a.xlarge` | The server does not start; AWS keeps trying in the volume's zone | No instance, so no instance cost |
 | The bot or Telegram is down | A running server is not affected, but there are no messages or alarms. The server can be [started by hand](#start-and-stop-by-hand) | The watchdog does not depend on the bot |
 | The watchdog image is missing or cannot start | The task never runs properly | 13 h limit: a timer on the instance, separate from the watchdog, stops the server |
 

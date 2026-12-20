@@ -11,8 +11,8 @@ API on 2026-12-17. They exclude tax unless stated; "with VAT" adds 19%.
 | Play time per month | Without VAT | With VAT |
 |---|---|---|
 | 0 hours (server never started) | $10.75 | $12.79 |
-| 10 hours | $16.50 | **$19.63** |
-| 20 hours | $22.25 | **$26.47** |
+| 10 hours | $15.25 | **$18.15** |
+| 20 hours | $19.75 | **$23.51** |
 
 This assumes 2-hour sessions, a 100 GB volume and 10 GB of stored backups. Play time is how long the server is in use,
 not the sum over all players: five friends playing together for two hours is two hours.
@@ -23,10 +23,10 @@ Billed per second, from the moment the instance starts until it is terminated.
 
 | Resource | Price | Per hour |
 |---|---|---|
-| EC2 `m8azn.xlarge` | $0.49466 per hour | $0.4947 |
+| EC2 `r8a.xlarge` | $0.3854 per hour | $0.3854 |
 | Public IPv4 address | $0.005 per hour | $0.0050 |
 | The instance's own 30 GB gp3 disk | $0.0952 per GB-month | $0.0039 |
-| **Total** | | **$0.5036** ($0.60 with VAT) |
+| **Total** | | **$0.3943** ($0.47 with VAT) |
 
 ### Per session
 
@@ -41,8 +41,8 @@ A session is billed for longer than people play:
 
 | | Without VAT | With VAT |
 |---|---|---|
-| Extra 17 minutes | $0.14 | $0.17 |
-| 2-hour session including the extra time | $1.15 | $1.37 |
+| Extra 17 minutes | $0.11 | $0.13 |
+| 2-hour session including the extra time | $0.90 | $1.07 |
 
 Two hours in one session are therefore cheaper than two sessions of one hour. A start
 that nobody joins costs only the extra time.
@@ -116,17 +116,20 @@ server, and AWS cost data can be several hours old.
 logs in S3; its management events are free. The alarm topic's emails and the EventBridge
 rules cost nothing at this volume.
 
-## Cheaper instance types
+## Other instance types
 
 Total per month under the same assumptions, with VAT:
 
 | Instance | CPU | Memory | Per hour, without VAT | 10 hours | 20 hours |
 |---|---|---|---|---|---|
-| `m8azn.xlarge` (current) | 4 cores, up to 5 GHz | 16 GB | $0.4947 | $19.63 | $26.47 |
-| `m8a.xlarge` | 4 cores, up to 4.5 GHz | 16 GB | $0.2916 | $16.87 | $20.96 |
-| `m8azn.large` | 2 cores, up to 5 GHz | 8 GB | $0.2473 | $16.27 | $19.75 |
+| `r8a.xlarge` (current) | 4 cores, up to 4.5 GHz | 32 GB | $0.3854 | $18.15 | $23.51 |
+| `m8a.2xlarge` | 8 cores, up to 4.5 GHz | 32 GB | $0.5832 | $20.84 | $28.88 |
+| `m8azn.3xlarge` | 12 cores, up to 5 GHz | 48 GB | $1.4840 | $33.07 | $53.36 |
+| `m8azn.xlarge` (until the modpack) | 4 cores, up to 5 GHz | 16 GB | $0.4947 | $19.63 | $26.48 |
 
-To switch, set `instance_type`, and for `m8azn.large` also lower `task_memory` to fit 8 GB.
+The modpack needs a 16 GB Java heap (`java_heap_memory`), so 32 GB is the smallest
+instance that fits. More cores help when several players explore new land at once. To
+switch, set `instance_type`, and `task_memory` to the instance's memory minus 2 GB.
 
 ## Updating this page
 
