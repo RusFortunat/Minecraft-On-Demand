@@ -1,0 +1,157 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 1170" width="960" height="1170" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#1f2937">
+  <title>MCP server: sign-in through GitHub, then tool calls</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#374151"/>
+    </marker>
+    <marker id="arrow-back" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#6b7280"/>
+    </marker>
+    <marker id="arrow-stop" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#b91c1c"/>
+    </marker>
+  </defs>
+
+  <rect width="960" height="1170" fill="#ffffff"/>
+
+  <!-- Phases -->
+  <g fill="#f9fafb" stroke="#9ca3af">
+    <rect x="10" y="96" width="940" height="182" rx="10"/>
+    <rect x="10" y="290" width="940" height="182" rx="10"/>
+    <rect x="10" y="484" width="940" height="182" rx="10"/>
+    <rect x="10" y="936" width="940" height="152" rx="10"/>
+  </g>
+  <rect x="10" y="678" width="940" height="246" rx="10" fill="#fff7ed" stroke="#ea580c"/>
+  <path d="M10 830 H950" stroke="#ea580c" stroke-dasharray="6 4"/>
+
+  <!-- Lifelines -->
+  <g stroke="#9ca3af" stroke-width="1.2" stroke-dasharray="4 4">
+    <path d="M100 78 V1100"/>
+    <path d="M280 78 V1100"/>
+    <path d="M480 78 V1100"/>
+    <path d="M680 78 V1100"/>
+    <path d="M860 78 V1100"/>
+  </g>
+
+  <!-- Phase titles, above the lifelines -->
+  <g>
+    <rect x="678" y="100" width="262" height="20" fill="#f9fafb"/>
+    <rect x="850" y="294" width="90" height="20" fill="#f9fafb"/>
+    <rect x="760" y="488" width="180" height="20" fill="#f9fafb"/>
+    <rect x="715" y="682" width="225" height="20" fill="#fff7ed"/>
+    <rect x="708" y="834" width="232" height="20" fill="#fff7ed"/>
+    <rect x="790" y="940" width="150" height="20" fill="#f9fafb"/>
+  </g>
+  <g font-weight="bold" fill="#6b7280" text-anchor="end">
+    <text x="938" y="115">A. Find the sign-in and register</text>
+    <text x="938" y="309">B. Consent</text>
+    <text x="938" y="503">C. Sign in with GitHub</text>
+    <text x="938" y="955">E. Every tool call</text>
+  </g>
+  <text x="938" y="697" font-weight="bold" fill="#c2410c" text-anchor="end">D. The login is in mcp_users</text>
+  <text x="938" y="849" font-weight="bold" fill="#b91c1c" text-anchor="end">The login is not in mcp_users</text>
+
+  <!-- Requests -->
+  <g fill="none" stroke="#374151" stroke-width="1.8" marker-end="url(#arrow)">
+    <path d="M100 134 H478"/>
+    <path d="M100 198 H478"/>
+    <path d="M100 230 H478"/>
+    <path d="M100 262 H478"/>
+    <path d="M100 328 H278"/>
+    <path d="M280 360 H478"/>
+    <path d="M280 424 H478"/>
+    <path d="M280 522 H678"/>
+    <path d="M280 586 H478"/>
+    <path d="M480 618 H678"/>
+    <path d="M280 748 H102"/>
+    <path d="M100 780 H478"/>
+    <path d="M100 984 H478"/>
+    <path d="M480 1016 H858"/>
+    <path d="M480 1048 H858"/>
+  </g>
+
+  <!-- Answers and redirects -->
+  <g fill="none" stroke="#6b7280" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arrow-back)">
+    <path d="M480 166 H102"/>
+    <path d="M480 392 H282"/>
+    <path d="M480 456 H282"/>
+    <path d="M680 554 H282"/>
+    <path d="M680 650 H482"/>
+    <path d="M480 716 H282"/>
+    <path d="M480 812 H102"/>
+    <path d="M480 1080 H102"/>
+  </g>
+  <path d="M480 870 H282" fill="none" stroke="#b91c1c" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arrow-stop)"/>
+
+  <!-- Note: the control room is told -->
+  <rect x="400" y="886" width="160" height="26" rx="5" fill="#ffffff" stroke="#b91c1c"/>
+  <text x="480" y="904" font-size="12" text-anchor="middle" fill="#b91c1c">the control room is told</text>
+
+  <!-- Labels, with a white halo where they cross a lifeline -->
+  <g font-size="13" text-anchor="middle" stroke="#ffffff" stroke-width="4" paint-order="stroke">
+    <text x="290" y="127">1. POST /mcp, no token</text>
+    <text x="290" y="159" fill="#4b5563">2. 401, WWW-Authenticate: resource_metadata</text>
+    <text x="290" y="191">3. GET /.well-known/oauth-protected-resource/mcp</text>
+    <text x="290" y="223">4. GET /.well-known/oauth-authorization-server</text>
+    <text x="290" y="255">5. register, or a metadata document URL as client_id</text>
+    <text x="190" y="321">6. open the sign-in page</text>
+    <text x="380" y="353">7. /oauth/authorize + PKCE</text>
+    <text x="380" y="385" fill="#4b5563">8. "Connect app?" + cookie</text>
+    <text x="380" y="417">9. Continue (cookie + nonce)</text>
+    <text x="380" y="449" fill="#4b5563">10. redirect to GitHub</text>
+    <text x="480" y="515">11. sign in, authorize the app</text>
+    <text x="480" y="547" fill="#4b5563">12. redirect to /oauth/callback + code</text>
+    <text x="370" y="577">13. /oauth/callback + code (cookie)</text>
+    <text x="580" y="611">14. code + secret: who is this?</text>
+    <text x="580" y="643" fill="#4b5563">15. the GitHub login</text>
+    <text x="380" y="709" fill="#4b5563">16. redirect + one-time code</text>
+    <text x="190" y="741">17. one-time code</text>
+    <text x="290" y="773">18. POST /oauth/token: code + PKCE verifier</text>
+    <text x="290" y="805" fill="#4b5563">19. access token (1 h) + refresh token (30 days)</text>
+    <text x="380" y="863" fill="#b91c1c">20. access_denied</text>
+    <text x="290" y="977">21. POST /mcp + Bearer token: tools/call start</text>
+    <text x="670" y="1009">22. role allows it: start the server</text>
+    <text x="670" y="1041">23. bot posts "MCP, start by …"</text>
+    <text x="290" y="1073" fill="#4b5563">24. "Starting the server…"</text>
+  </g>
+
+  <!-- Participants -->
+  <g fill="#ffffff" stroke="#374151" stroke-width="1.5">
+    <rect x="25" y="20" width="150" height="58" rx="8"/>
+    <rect x="205" y="20" width="150" height="58" rx="8"/>
+    <rect x="605" y="20" width="150" height="58" rx="8"/>
+    <rect x="785" y="20" width="150" height="58" rx="8"/>
+    <rect x="25" y="1100" width="150" height="58" rx="8"/>
+    <rect x="205" y="1100" width="150" height="58" rx="8"/>
+    <rect x="605" y="1100" width="150" height="58" rx="8"/>
+    <rect x="785" y="1100" width="150" height="58" rx="8"/>
+  </g>
+  <g fill="#fff7ed" stroke="#ea580c" stroke-width="1.5">
+    <rect x="390" y="20" width="180" height="58" rx="8"/>
+    <rect x="390" y="1100" width="180" height="58" rx="8"/>
+  </g>
+  <g text-anchor="middle" font-size="15" font-weight="bold">
+    <text x="100" y="45">AI client</text>
+    <text x="280" y="45">Browser</text>
+    <text x="480" y="45" fill="#c2410c">MCP server</text>
+    <text x="680" y="45">GitHub</text>
+    <text x="860" y="45">AWS</text>
+    <text x="100" y="1125">AI client</text>
+    <text x="280" y="1125">Browser</text>
+    <text x="480" y="1125" fill="#c2410c">MCP server</text>
+    <text x="680" y="1125">GitHub</text>
+    <text x="860" y="1125">AWS</text>
+  </g>
+  <g text-anchor="middle" font-size="12" fill="#4b5563">
+    <text x="100" y="65">Claude, ChatGPT, …</text>
+    <text x="280" y="65">the person</text>
+    <text x="480" y="65">HTTP API + Lambda</text>
+    <text x="680" y="65">says who it is</text>
+    <text x="860" y="65">ECS, bot, control room</text>
+    <text x="100" y="1145">Claude, ChatGPT, …</text>
+    <text x="280" y="1145">the person</text>
+    <text x="480" y="1145">HTTP API + Lambda</text>
+    <text x="680" y="1145">says who it is</text>
+    <text x="860" y="1145">ECS, bot, control room</text>
+  </g>
+</svg>

@@ -1,0 +1,6 @@
+{
+  "name": "minecraft-on-demand-shared",
+  "private": true,
+  "description": "Code that the bot and the authorization server share: HTTP helpers, JWTs, units of time. Packed into both Lambdas' zips.",
+  "type": "module"
+}

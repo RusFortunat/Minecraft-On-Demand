@@ -28,7 +28,7 @@ resource "aws_launch_template" "minecraft" {
     cluster     = aws_ecs_cluster.main.name
     service     = local.ecs_service_name
     asg         = var.project_name
-    bot         = local.bot_name
+    bot         = local.server_control_name
     volume_id   = aws_ebs_volume.world.id
     mount_point = local.world_mount_point
     # An hour after the watchdog's own limit, so it only acts if that failed.

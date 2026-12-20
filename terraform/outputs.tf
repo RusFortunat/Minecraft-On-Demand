@@ -32,7 +32,17 @@ output "watchdog_repository_url" {
 
 # Where Telegram sends the commands; terraform apply registers it (lambda.tf)
 output "bot_url" {
-  value = "${aws_apigatewayv2_api.bot.api_endpoint}/telegram"
+  value = local.telegram_url
+}
+
+# The address to add as a connector in an AI client (docs/mcp.md)
+output "mcp_url" {
+  value = local.mcp_url
+}
+
+# For the GitHub OAuth App's "Authorization callback URL" (docs/authorization.md)
+output "oauth_callback_url" {
+  value = local.oauth_callback_url
 }
 
 # For the repository variable AWS_WATCHDOG_ROLE_ARN (.github/workflows/watchdog.yml)

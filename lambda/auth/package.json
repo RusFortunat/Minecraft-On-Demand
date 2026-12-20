@@ -1,0 +1,20 @@
+{
+  "name": "minecraft-on-demand-auth",
+  "private": true,
+  "description": "OAuth 2.1 authorization server that signs people in with GitHub and gives out tokens, e.g. for the MCP server",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.ts\"",
+    "check": "tsc"
+  },
+  "devDependencies": {
+    "@aws-sdk/client-dynamodb": "3.1194.0",
+    "@aws-sdk/client-lambda": "3.1194.0",
+    "@aws-sdk/client-ssm": "3.1194.0",
+    "@types/node": "22.20.8",
+    "typescript": "7.1.2"
+  }
+}

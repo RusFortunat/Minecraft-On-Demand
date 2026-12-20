@@ -53,7 +53,7 @@ player_count() {
   echo "$count"
 }
 
-# Asks the Telegram bot (lambda/bot) to post something. A failure is only logged:
+# Asks the Telegram bot (lambda/server-control) to post something. A failure is only logged:
 # it must never get in the way of stopping the server. The payload must be JSON,
 # so texts must not contain quotes.
 tell_bot() {

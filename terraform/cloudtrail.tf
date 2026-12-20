@@ -1,5 +1,5 @@
 # Sign-ins to the AWS console as the root user or that failed, and anything done
-# as the root user, raise an alarm (lambda/bot/src/security.ts).
+# as the root user, raise an alarm (lambda/server-control/src/alarms/security.ts).
 #
 # EventBridge only sees these with a trail. Root sign-ins and most other sign-ins
 # are recorded in us-east-1, so a rule there passes them on to this region:
@@ -126,13 +126,13 @@ resource "aws_cloudwatch_event_rule" "aws_activity" {
 
 resource "aws_cloudwatch_event_target" "aws_activity" {
   rule = aws_cloudwatch_event_rule.aws_activity.name
-  arn  = aws_lambda_function.bot.arn
+  arn  = aws_lambda_function.server_control.arn
 }
 
-resource "aws_lambda_permission" "bot_aws_activity" {
+resource "aws_lambda_permission" "server_control_aws_activity" {
   statement_id  = "AllowAwsActivityRule"
   action        = "lambda:InvokeFunction"
-  function_name = aws_lambda_function.bot.function_name
+  function_name = aws_lambda_function.server_control.function_name
   principal     = "events.amazonaws.com"
   source_arn    = aws_cloudwatch_event_rule.aws_activity.arn
 }

@@ -15,6 +15,11 @@ terraform {
       source  = "hashicorp/random"
       version = "~> 3.7"
     }
+    # Makes the authorization server's key pair (auth.tf); ephemeral from 4.1
+    tls = {
+      source  = "hashicorp/tls"
+      version = "~> 4.1"
+    }
   }
 
   # Partial config: bucket, key and region come from backends/<env>.hcl
