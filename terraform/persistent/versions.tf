@@ -22,8 +22,8 @@ terraform {
     }
   }
 
-  # Partial config: bucket, key and region come from backends/<env>.hcl
-  #   terraform init -backend-config=backends/staging.hcl
+  # Partial config: bucket, key and region come from ../backends/<env>.hcl
+  #   terraform init -backend-config=../backends/staging.hcl
   backend "s3" {
     encrypt      = true
     use_lockfile = true # S3-native locking, no DynamoDB needed

@@ -39,7 +39,7 @@ variable "vpc_id" {
   type        = string
 }
 
-# --- From the server module -------------------------------------------------
+# --- From the server-storage module -----------------------------------------
 variable "world_volume_id" {
   description = "ID of the world volume to back up"
   type        = string

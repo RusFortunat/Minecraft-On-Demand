@@ -276,11 +276,12 @@ explain it or try again. With the 2025 versions every JSON-RPC error comes with 
    ```
 
    GitHub logins are not case-sensitive. Everybody in `mcp_users` may sign in; removing
-   somebody takes effect with the next `terraform apply`, and their tokens stop working at
+   somebody takes effect with the persistent stack's next apply, and their tokens stop working at
    once.
 3. Apply, and add the address in your AI client:
 
    ```sh
+   cd terraform/persistent
    terraform apply
    terraform output mcp_url
    ```

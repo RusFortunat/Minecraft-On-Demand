@@ -54,7 +54,7 @@ data "aws_iam_policy_document" "ecs_instance" {
   statement {
     sid       = "AttachWorldVolume"
     actions   = ["ec2:AttachVolume"]
-    resources = [aws_ebs_volume.world.arn]
+    resources = [var.world_volume_arn]
   }
 
   statement {
@@ -125,7 +125,7 @@ data "aws_iam_policy_document" "ecs_task" {
     condition {
       test     = "ForAllValues:StringEquals"
       variable = "route53:ChangeResourceRecordSetsNormalizedRecordNames"
-      values   = [local.server_hostname]
+      values   = [var.server_hostname]
     }
 
     condition {

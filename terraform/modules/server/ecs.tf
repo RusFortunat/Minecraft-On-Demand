@@ -7,7 +7,7 @@ locals {
 
   # Reuse the same settings as local docker-compose (docker/minecraft/server.env).
   server_env = {
-    for kv in regexall("(?m)^([A-Z_]+)=(.*)$", file("${path.root}/../docker/minecraft/server.env")) :
+    for kv in regexall("(?m)^([A-Z_]+)=(.*)$", file("${path.module}/../../../docker/minecraft/server.env")) :
     kv[0] => trimspace(kv[1])
   }
 
@@ -28,10 +28,10 @@ locals {
   watchdog_env = {
     AWS_REGION            = var.region
     ECS_CLUSTER           = aws_ecs_cluster.main.name
-    ECS_SERVICE           = local.ecs_service_name
+    ECS_SERVICE           = var.service_name
     ASG_NAME              = aws_autoscaling_group.minecraft.name
     HOSTED_ZONE_ID        = data.aws_route53_zone.main.zone_id
-    SERVER_HOSTNAME       = local.server_hostname
+    SERVER_HOSTNAME       = var.server_hostname
     BOT_FUNCTION          = var.server_control_name
     SHUTDOWN_IDLE_MINUTES = tostring(var.shutdown_idle_minutes)
     MAX_RUNTIME_HOURS     = tostring(var.max_runtime_hours)
@@ -39,12 +39,7 @@ locals {
 }
 
 resource "aws_ecs_cluster" "main" {
-  name = var.project_name
-}
-
-resource "aws_cloudwatch_log_group" "minecraft" {
-  name              = "/ecs/${var.project_name}"
-  retention_in_days = 7
+  name = var.cluster_name
 }
 
 # The empty lists and the hostPort are what AWS fills in by itself. They are
@@ -100,7 +95,7 @@ resource "aws_ecs_task_definition" "minecraft" {
       logConfiguration = {
         logDriver = "awslogs"
         options = {
-          awslogs-group         = aws_cloudwatch_log_group.minecraft.name
+          awslogs-group         = var.log_group_name
           awslogs-region        = var.region
           awslogs-stream-prefix = "minecraft"
         }
@@ -108,7 +103,7 @@ resource "aws_ecs_task_definition" "minecraft" {
     },
     {
       name  = "watchdog"
-      image = "${aws_ecr_repository.watchdog.repository_url}:latest"
+      image = "${var.watchdog_repository_url}:latest"
 
       # If the watchdog dies, restart the whole task: a server without it
       # would never shut down and keep costing money.
@@ -126,7 +121,7 @@ resource "aws_ecs_task_definition" "minecraft" {
       logConfiguration = {
         logDriver = "awslogs"
         options = {
-          awslogs-group         = aws_cloudwatch_log_group.minecraft.name
+          awslogs-group         = var.log_group_name
           awslogs-region        = var.region
           awslogs-stream-prefix = "watchdog"
         }
@@ -136,7 +131,7 @@ resource "aws_ecs_task_definition" "minecraft" {
 }
 
 resource "aws_ecs_service" "minecraft" {
-  name            = local.ecs_service_name
+  name            = var.service_name
   cluster         = aws_ecs_cluster.main.id
   task_definition = aws_ecs_task_definition.minecraft.arn
   desired_count   = 0

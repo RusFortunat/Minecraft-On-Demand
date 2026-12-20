@@ -47,16 +47,16 @@ data "aws_caller_identity" "current" {}
 # server-control/ next to shared/, so that the imports of ../../shared/ still work.
 data "archive_file" "server_control" {
   type        = "zip"
-  output_path = "${path.root}/../lambda/server-control/build/lambda.zip"
+  output_path = "${path.module}/../../../lambda/server-control/build/lambda.zip"
 
   dynamic "source" {
     for_each = setunion(
-      fileset("${path.root}/../lambda", "server-control/package.json"),
-      fileset("${path.root}/../lambda", "server-control/src/**"),
-      fileset("${path.root}/../lambda", "shared/*.{ts,json}"),
+      fileset("${path.module}/../../../lambda", "server-control/package.json"),
+      fileset("${path.module}/../../../lambda", "server-control/src/**"),
+      fileset("${path.module}/../../../lambda", "shared/*.{ts,json}"),
     )
     content {
-      content  = file("${path.root}/../lambda/${source.value}")
+      content  = file("${path.module}/../../../lambda/${source.value}")
       filename = source.value
     }
   }

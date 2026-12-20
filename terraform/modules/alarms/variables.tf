@@ -18,7 +18,7 @@ variable "monthly_budget_usd" {
   type        = number
 }
 
-# --- From the server module -------------------------------------------------
+# --- The server stack's cluster, by name (names module) -----------------
 variable "cluster_arn" {
   description = "ECS cluster whose containers running out of memory raise an alarm"
   type        = string

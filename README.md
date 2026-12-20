@@ -13,8 +13,9 @@ started from a Telegram group or an AI assistant, and stops by itself when nobod
 
 | Path | Purpose |
 |---|---|
-| `terraform/` | All AWS infrastructure: `main.tf` joins one module per part |
-| `terraform/modules/` | The parts: network, server, backup, server-control, auth, alarms, api |
+| `terraform/persistent/` | What must survive: world volume, backups, network, bot, MCP server, alarms |
+| `terraform/server/` | What `apply` and `destroy` act on: ECS, the instance's launch template and group |
+| `terraform/modules/` | The parts both stacks are made of, one module each |
 | `terraform/bootstrap/` | One-time setup of the S3 bucket that holds Terraform state |
 | `terraform/backends/` | Per-environment backend config (`staging`, `prod`) |
 | `lambda/server-control/` | Server control (TypeScript): the Telegram bot, alarms and checks; starts and stops the server |
@@ -45,16 +46,52 @@ cd terraform/bootstrap
 terraform init && terraform apply   # prints state_bucket
 ```
 
-Then point the main config at the bucket, one state file per environment:
+Then point both stacks at the bucket, each with its own state file:
 
 ```sh
 cd terraform
-cp backends/staging.hcl.example backends/staging.hcl   # set bucket = state_bucket
-terraform init -backend-config=backends/staging.hcl
+cp backends/staging.hcl.example backends/staging.hcl                 # set bucket = state_bucket
+cp backends/staging-server.hcl.example backends/staging-server.hcl   # the same bucket
+terraform -chdir=persistent init -backend-config=../backends/staging.hcl
+terraform -chdir=server init -backend-config=../backends/staging-server.hcl
 ```
 
 Keep `terraform/bootstrap/terraform.tfstate` safe. It is gitignored, and
 if it is lost the bucket must be re-imported before Terraform can manage it.
+
+## Two stacks
+
+The infrastructure is two Terraform stacks, each with its own state:
+
+- **persistent** (`terraform/persistent/`): the world volume and its backups, the network,
+  the bot and the MCP server, the alarms, the watchdog's image. It is never destroyed by
+  automation.
+- **server** (`terraform/server/`): the ECS cluster, service and task, the instance's
+  launch template and Auto Scaling group, and their roles. It can be destroyed and built
+  again at any time: the world, the backups and the bot stay.
+
+All settings are in one file, `terraform/terraform.tfvars` (copy the `.example` next to
+it). Both stacks read it through a link, which is gitignored like the file, so make the
+links once:
+
+```sh
+cd terraform
+cp terraform.tfvars.example terraform.tfvars   # and fill it in
+ln -s ../terraform.tfvars persistent/terraform.tfvars
+ln -s ../terraform.tfvars server/terraform.tfvars
+```
+
+Each stack declares the other's settings too (`variables-other-stack.tf`), so neither
+warns about them. Apply the persistent stack first: the server stack finds what it needs
+of it by name, in AWS, not in its state.
+
+```sh
+terraform -chdir=persistent apply
+terraform -chdir=server apply
+```
+
+While the server stack is destroyed, `/start` and the MCP server's `start` fail; everything
+else keeps working.
 
 ## Watchdog image
 
@@ -63,13 +100,13 @@ GitHub Actions builds the watchdog image and pushes it to ECR
 `docker/watchdog/` changes on `main`. The server uses the new image from its next start.
 The workflow logs in to AWS through a role that Terraform creates and that only `main` of
 this repository may use; the AWS account needs GitHub's OIDC provider for it (see the
-comment in `terraform/modules/server/ecr.tf`).
+comment in `terraform/modules/server-storage/ecr.tf`).
 
-Once per setup, after the first `terraform apply`, tell the workflow which role to use and
+Once per setup, after the persistent stack's first apply, tell the workflow which role to use and
 build the first image. The server cannot start properly before it exists:
 
 ```sh
-gh variable set AWS_WATCHDOG_ROLE_ARN --body "$(terraform -chdir=terraform output -raw github_watchdog_role_arn)"
+gh variable set AWS_WATCHDOG_ROLE_ARN --body "$(terraform -chdir=terraform/persistent output -raw github_watchdog_role_arn)"
 gh workflow run watchdog.yml
 ```
 
@@ -91,7 +128,7 @@ ones also go by email (see [Telegram groups](docs/architecture.md#telegram-group
 1. Create the bot, add it to the groups and store its token in AWS: steps 1 to 4 in
    [#23](https://github.com/RusFortunat/Minecraft-On-Demand/issues/23). Never commit
    the token. Terraform never stores it in its state either.
-2. Set both group IDs in `terraform.tfvars` and run `terraform apply`. It creates
+2. Set both group IDs in `terraform/terraform.tfvars` and apply the persistent stack. It creates
    the webhook secret and tells Telegram to send the groups' commands to the bot, so the
    bot works as soon as the apply is done.
 3. After the first apply, AWS emails `budget_email` a confirmation for the alarm topic.
@@ -134,6 +171,7 @@ at the project's own authorization server; only the logins in `mcp_users` get in
 player (status, players, start, stop) or the owner (also logs, backups and costs).
 
 Setup in short: create a GitHub OAuth App and store its secret in SSM, set
-`github_oauth_client_id` and `mcp_users` in `terraform.tfvars`, apply, then set the app's
-callback URL to `terraform output oauth_callback_url`. The tools and the protocol are in
-[docs/mcp.md](docs/mcp.md), the sign-in in [docs/authorization.md](docs/authorization.md).
+`github_oauth_client_id` and `mcp_users` in `terraform/terraform.tfvars`, apply,
+then set the app's callback URL to the persistent stack's output `oauth_callback_url`.
+The tools and the protocol are in [docs/mcp.md](docs/mcp.md), the sign-in in
+[docs/authorization.md](docs/authorization.md).

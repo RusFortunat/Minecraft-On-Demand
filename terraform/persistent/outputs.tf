@@ -11,23 +11,11 @@ output "minecraft_security_group_id" {
 }
 
 output "world_volume_id" {
-  value = module.server.world_volume_id
-}
-
-output "ecs_cluster_name" {
-  value = module.server.cluster_name
-}
-
-output "ecs_service_name" {
-  value = module.server.service_name
-}
-
-output "autoscaling_group_name" {
-  value = module.server.autoscaling_group_name
+  value = module.server_storage.world_volume_id
 }
 
 output "watchdog_repository_url" {
-  value = module.server.watchdog_repository_url
+  value = module.server_storage.watchdog_repository_url
 }
 
 # Where Telegram sends the commands; terraform apply registers it
@@ -48,13 +36,9 @@ output "oauth_callback_url" {
 
 # For the repository variable AWS_WATCHDOG_ROLE_ARN (.github/workflows/watchdog.yml)
 output "github_watchdog_role_arn" {
-  value = module.server.github_watchdog_role_arn
+  value = module.server_storage.github_watchdog_role_arn
 }
 
 output "aws_region" {
   value = var.aws_region
-}
-
-output "server_address" {
-  value = module.server.server_hostname
 }

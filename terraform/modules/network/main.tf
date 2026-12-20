@@ -26,7 +26,7 @@ resource "aws_subnet" "public" {
   map_public_ip_on_launch = true
 
   tags = {
-    Name = "${var.project_name}-public"
+    Name = var.subnet_name
   }
 }
 
@@ -52,12 +52,12 @@ resource "aws_route_table_association" "public" {
 # For the EC2 instance. The backup instance has its own (backup module). The task uses host networking, so it shares this group.
 # Only the game port is open inbound (no SSH).
 resource "aws_security_group" "minecraft" {
-  name        = "${var.project_name}-minecraft"
+  name        = var.security_group_name
   description = "Minecraft server instance"
   vpc_id      = aws_vpc.main.id
 
   tags = {
-    Name = "${var.project_name}-minecraft"
+    Name = var.security_group_name
   }
 }
 

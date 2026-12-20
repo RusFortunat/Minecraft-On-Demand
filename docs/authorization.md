@@ -293,10 +293,12 @@ The sign-in goes through a GitHub OAuth App in your account. Once:
 
 ### 2. Apply
 
-In `terraform/terraform.tfvars`, set `github_oauth_client_id = "Ov23li..."`, and the users
-of each app (for the MCP server: `mcp_users`, see [its setup](mcp.md#setup)). Then:
+In `terraform/terraform.tfvars`, set `github_oauth_client_id = "Ov23li..."`,
+and the users of each app (for the MCP server: `mcp_users`, see [its setup](mcp.md#setup)).
+Then:
 
 ```sh
+cd terraform/persistent
 terraform apply
 terraform output oauth_callback_url   # for step 3
 ```
@@ -310,7 +312,7 @@ Until then, nobody can sign in.
 ## Another app
 
 To sign people in for another app, add it to the `resources` of `module "auth"` in
-`terraform/main.tf`:
+`terraform/persistent/main.tf`:
 
 ```hcl
 resources = [module.server_control.mcp_resource, {

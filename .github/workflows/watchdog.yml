@@ -1,7 +1,7 @@
 # Builds the watchdog image (docker/watchdog/) and pushes it to ECR, tagged with
 # the commit and as "latest". The server uses the new image from its next start.
-# AWS access: the role from terraform/modules/server/ecr.tf, whose ARN is in the repository
-# variable AWS_WATCHDOG_ROLE_ARN (terraform output github_watchdog_role_arn).
+# AWS access: the role from terraform/modules/server-storage/ecr.tf, whose ARN is in the repository
+# variable AWS_WATCHDOG_ROLE_ARN (the persistent stack's output github_watchdog_role_arn).
 name: Watchdog image
 
 on:
@@ -40,7 +40,7 @@ jobs:
         uses: aws-actions/amazon-ecr-login@v2
 
       # Without provenance the push is a single image, which keeps the
-      # repository's cleanup rule (terraform/modules/server/ecr.tf) simple.
+      # repository's cleanup rule (terraform/modules/server-storage/ecr.tf) simple.
       - name: Build and push
         env:
           IMAGE: ${{ steps.ecr.outputs.registry }}/${{ env.REPOSITORY }}
