@@ -1,13 +1,15 @@
 # Server control: the Lambda that starts, stops and watches the Minecraft server.
-# It is the Telegram bot, which Telegram calls for every command through the public
-# HTTP API (apigateway.tf); the MCP server for AI clients (mcp.tf); and the alarms,
-# with a schedule that looks for failures. Code in lambda/server-control/.
+# Code in lambda/server-control/. It is
+#
+#   telegram.tf - the Telegram bot, which Telegram calls for every command
+#   mcp.tf      - the MCP server for AI clients
+#   main.tf     - the Lambda itself, and the alarms' regular check for failures
+#   roles.tf    - its role, and the role that runs the check
+#
+# Telegram and AI clients reach it through the public HTTP API (api module); the
+# alarms module sends it what AWS reports.
 
 locals {
-  # By name, because the watchdog and the instance, which the Lambda depends on,
-  # need it too.
-  server_control_name = "${var.project_name}-server-control"
-
   # Stored by hand (README), so that it never ends up in Terraform's state
   bot_token_parameter  = "/${var.project_name}/telegram-bot-token"
   bot_secret_parameter = "/${var.project_name}/telegram-webhook-secret"
@@ -17,86 +19,51 @@ locals {
     # Runs the .ts files without a build. Node 22 strips types without the flag
     # from 22.18 on, so it only matters on an older runtime.
     NODE_OPTIONS              = "--experimental-strip-types --disable-warning=ExperimentalWarning"
-    ECS_CLUSTER               = aws_ecs_cluster.main.name
-    ECS_SERVICE               = aws_ecs_service.minecraft.name
-    ASG_NAME                  = aws_autoscaling_group.minecraft.name
+    ECS_CLUSTER               = var.cluster_name
+    ECS_SERVICE               = var.service_name
+    ASG_NAME                  = var.autoscaling_group_name
     TELEGRAM_PLAYERS_GROUP_ID = var.telegram_players_group_id
     TELEGRAM_CONTROL_GROUP_ID = var.telegram_control_group_id
     TOKEN_PARAM               = local.bot_token_parameter
     SECRET_PARAM              = local.bot_secret_parameter
     STATE_PARAM               = aws_ssm_parameter.bot_state.name
-    SERVER_ADDRESS            = local.server_hostname
-    VOLUME_ID                 = aws_ebs_volume.world.id
-    BACKUP_NAME               = local.backup_name
+    SERVER_ADDRESS            = var.server_hostname
+    VOLUME_ID                 = var.world_volume_id
+    BACKUP_NAME               = var.world_name
     MAX_RUNTIME_HOURS         = tostring(var.max_runtime_hours)
-    ALARM_TOPIC_ARN           = aws_sns_topic.alarms.arn
+    ALARM_TOPIC_ARN           = var.alarm_topic_arn
     # For the MCP server's logs and costs tools
-    SERVER_LOG_GROUP  = aws_cloudwatch_log_group.minecraft.name
-    BUDGET_NAME       = aws_budgets_budget.monthly.name
+    SERVER_LOG_GROUP  = var.server_log_group_name
+    BUDGET_NAME       = var.budget_name
     BUDGET_ACCOUNT_ID = data.aws_caller_identity.current.account_id
   }
 }
 
+data "aws_caller_identity" "current" {}
 
-# Only its version, which says when the token was changed: without decryption
-# the state gets nothing but the encrypted value.
-data "aws_ssm_parameter" "bot_token" {
-  name            = local.bot_token_parameter
-  with_decryption = false
-}
-
-# The TypeScript as it is: Node strips the types itself (NODE_OPTIONS below), and
+# The TypeScript as it is: Node strips the types itself (NODE_OPTIONS above), and
 # the AWS SDK comes with the runtime, so there is nothing to build. package.json
 # tells Node that the files are ES modules. The zip keeps the folders of lambda/,
 # server-control/ next to shared/, so that the imports of ../../shared/ still work.
 data "archive_file" "server_control" {
   type        = "zip"
-  output_path = "${path.module}/../lambda/server-control/build/lambda.zip"
+  output_path = "${path.root}/../lambda/server-control/build/lambda.zip"
 
   dynamic "source" {
     for_each = setunion(
-      fileset("${path.module}/../lambda", "server-control/package.json"),
-      fileset("${path.module}/../lambda", "server-control/src/**"),
-      fileset("${path.module}/../lambda", "shared/*.{ts,json}"),
+      fileset("${path.root}/../lambda", "server-control/package.json"),
+      fileset("${path.root}/../lambda", "server-control/src/**"),
+      fileset("${path.root}/../lambda", "shared/*.{ts,json}"),
     )
     content {
-      content  = file("${path.module}/../lambda/${source.value}")
+      content  = file("${path.root}/../lambda/${source.value}")
       filename = source.value
     }
   }
 }
 
-# --- Connecting Telegram to the Lambda --------------------------------------
-# Telegram sends this secret with every request; the Lambda rejects the rest.
-# Ephemeral and write-only, so it is never saved in the state either.
-ephemeral "random_password" "bot_secret" {
-  length  = 64
-  special = false # Telegram allows only letters, digits, _ and -
-}
-
-resource "aws_ssm_parameter" "bot_secret" {
-  name             = local.bot_secret_parameter
-  type             = "SecureString"
-  value_wo         = ephemeral.random_password.bot_secret.result
-  value_wo_version = 1 # raise to make a new secret
-}
-
-# Tells Telegram where to send the group's commands
-resource "aws_lambda_invocation" "bot_webhook" {
-  function_name = aws_lambda_function.server_control.function_name
-  input         = jsonencode({ register_webhook = local.telegram_url })
-
-  triggers = {
-    token  = data.aws_ssm_parameter.bot_token.version
-    secret = aws_ssm_parameter.bot_secret.version
-  }
-
-  # Ready to answer as soon as Telegram sends the first command
-  depends_on = [aws_apigatewayv2_route.telegram, aws_apigatewayv2_stage.public, aws_lambda_permission.server_control_api, aws_iam_role_policy.server_control]
-}
-
 resource "aws_lambda_function" "server_control" {
-  function_name    = local.server_control_name
+  function_name    = var.name
   description      = "Starts, stops and watches the Minecraft server: Telegram bot, MCP server, alarms"
   role             = aws_iam_role.server_control.arn
   runtime          = "nodejs22.x"
@@ -114,7 +81,7 @@ resource "aws_lambda_function" "server_control" {
 }
 
 resource "aws_cloudwatch_log_group" "server_control" {
-  name              = "/aws/lambda/${local.server_control_name}"
+  name              = "/aws/lambda/${var.name}"
   retention_in_days = 14
 }
 
@@ -130,9 +97,27 @@ resource "aws_ssm_parameter" "bot_state" {
   }
 }
 
+# --- The public HTTP API ----------------------------------------------------
+# Telegram's webhook and the MCP server's routes (telegram.tf, mcp.tf) all go
+# to this one integration.
+resource "aws_apigatewayv2_integration" "server_control" {
+  api_id                 = var.api_id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.server_control.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_lambda_permission" "server_control_api" {
+  statement_id  = "AllowHttpApi"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.server_control.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${var.api_execution_arn}/*/*"
+}
+
 # --- Regular check for failures ---------------------------------------------
 resource "aws_scheduler_schedule" "server_control_check" {
-  name                = "${local.server_control_name}-check"
+  name                = "${var.name}-check"
   description         = "Looks for failed starts, stops and backups"
   schedule_expression = "rate(5 minutes)"
 

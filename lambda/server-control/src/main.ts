@@ -1,5 +1,6 @@
 // Connects the bot and its MCP server to the real AWS, Telegram and Minecraft, with
-// the settings that terraform/lambda.tf and terraform/mcp.tf put in the environment.
+// the settings that terraform/modules/server-control/main.tf and mcp.tf put in the
+// environment.
 import type { Fetch } from "../../shared/http.ts";
 import { createAws } from "./server/aws/aws.ts";
 import { MS_PER_SECOND, readConfig } from "./config.ts";

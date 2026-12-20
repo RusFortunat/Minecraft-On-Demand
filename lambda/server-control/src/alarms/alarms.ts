@@ -1,6 +1,6 @@
 // Alarms: abnormal events that need action. They ring in the control room and
 // start with 🚨 ALARM. Escalated alarms, which cost money for nothing or may be a
-// break-in, also go by email (the alarm topic, terraform/alarms.tf).
+// break-in, also go by email (the alarm topic, terraform/modules/alarms).
 //
 // Notifications of normal events are in ../telegram/messages.ts.
 import { ALARM_REPEAT_INTERVAL } from "../config.ts";

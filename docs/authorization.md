@@ -6,8 +6,8 @@ AI clients start, stop and check the Minecraft server. It knows nothing of Minec
 though: any other app that accepts its tokens can be added (see
 [Another app](#another-app)).
 
-It is its own Lambda behind the project's public HTTP API (`terraform/auth.tf`,
-`terraform/apigateway.tf`), with its own code (`lambda/auth/`) and its own IAM role. It
+It is its own Lambda behind the project's public HTTP API (`terraform/modules/auth`,
+`terraform/modules/api`), with its own code (`lambda/auth/`) and its own IAM role. It
 alone can read the signing key and GitHub's secret; the apps only check its tokens.
 
 ## Who does what
@@ -47,7 +47,8 @@ as that spec requires.
   `/.well-known/jwks.json`. Each token's header names the key it was signed with (`kid`).
 - **SSM** is AWS Systems Manager. Its *Parameter Store* keeps small settings and secrets
   by name. A `SecureString` parameter is stored encrypted, and only an AWS role whose IAM
-  policy allows `ssm:GetParameter` on that name can read it (`terraform/iam.tf`). Only the
+  policy allows `ssm:GetParameter` on that name can read it
+  (`terraform/modules/auth/roles.tf`). Only the
   auth Lambda's role can read its two: the private key
   (`/minecraft-on-demand/auth-signing-key`) and GitHub's client secret. Neither is in the
   code, in git or in Terraform's state. The Lambda reads them at its first request and
@@ -255,8 +256,8 @@ An app checks an access token like this:
   for desktop apps, or an app's own scheme such as `cursor://`.
 - **Removing somebody** from the resource's users stops their refreshes at once.
 - **To sign everybody out**, raise `value_wo_version` of `aws_ssm_parameter.auth_key` in
-  `terraform/auth.tf` and apply. That makes a new key pair, and every token ever issued
-  stops working.
+  `terraform/modules/auth/main.tf` and apply. That makes a new key pair, and every token
+  ever issued stops working.
 
 ## Setup
 
@@ -308,10 +309,11 @@ Until then, nobody can sign in.
 
 ## Another app
 
-To sign people in for another app, add it to `auth_resources` in `terraform/auth.tf`:
+To sign people in for another app, add it to the `resources` of `module "auth"` in
+`terraform/main.tf`:
 
 ```hcl
-auth_resources = [local.mcp_resource, {
+resources = [module.server_control.mcp_resource, {
   url   = "https://…/my-app"     # its address: the tokens' audience
   name  = "my app"               # on the consent page: "Connect … to my app?"
   scope = "my-app"

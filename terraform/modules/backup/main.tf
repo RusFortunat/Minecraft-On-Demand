@@ -1,7 +1,10 @@
 # Weekly backup of the world. A schedule starts a small temporary instance that
-# waits until the server is off, takes a snapshot, restores it to a temporary volume and checks the world files
-# on it. Old snapshots are deleted only after the new one has passed. The
-# instance then terminates itself. See backup/user_data.sh.tftpl.
+# waits until the server is off, takes a snapshot, restores it to a temporary
+# volume and checks the world files on it. Old snapshots are deleted only after
+# the new one has passed. The instance then terminates itself. See
+# user_data.sh.tftpl; roles in roles.tf.
+
+data "aws_caller_identity" "current" {}
 
 data "aws_ssm_parameter" "al2023_ami" {
   name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
@@ -11,7 +14,7 @@ data "aws_ssm_parameter" "al2023_ami" {
 resource "aws_security_group" "backup" {
   name        = "${var.project_name}-backup"
   description = "Weekly backup instance"
-  vpc_id      = aws_vpc.main.id
+  vpc_id      = var.vpc_id
 
   tags = {
     Name = "${var.project_name}-backup"
@@ -37,23 +40,23 @@ resource "aws_launch_template" "backup" {
   }
 
   network_interfaces {
-    subnet_id                   = aws_subnet.public.id
+    subnet_id                   = var.subnet_id
     security_groups             = [aws_security_group.backup.id]
     associate_public_ip_address = true
     delete_on_termination       = true
   }
 
-  user_data = base64encode(templatefile("${path.module}/backup/user_data.sh.tftpl", {
-    region            = var.aws_region
+  user_data = base64encode(templatefile("${path.module}/user_data.sh.tftpl", {
+    region            = var.region
     availability_zone = var.availability_zone
     project           = var.project_name
-    name              = local.backup_name
-    volume_id         = aws_ebs_volume.world.id
+    name              = var.world_name
+    volume_id         = var.world_volume_id
     keep              = var.backup_count
     wait_hours        = var.max_runtime_hours + 1 # the server is off by then
-    log_group         = aws_cloudwatch_log_group.minecraft.name
-    bot               = local.server_control_name
-    check_world       = file("${path.module}/backup/check_world.py")
+    log_group         = var.log_group_name
+    bot               = var.server_control_name
+    check_world       = file("${path.module}/check_world.py")
   }))
 
   metadata_options {
@@ -76,7 +79,6 @@ resource "aws_launch_template" "backup" {
   }
 }
 
-# Roles are in iam.tf.
 resource "aws_scheduler_schedule" "backup" {
   name                = "${var.project_name}-backup"
   description         = "Weekly backup of the Minecraft world"

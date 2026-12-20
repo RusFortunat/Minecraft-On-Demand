@@ -1,4 +1,5 @@
-// What the bot remembers between calls, in an SSM parameter (terraform/lambda.tf).
+// What the bot remembers between calls, in an SSM parameter
+// (terraform/modules/server-control/main.tf).
 import type { Context } from "./context.ts";
 
 export interface State {

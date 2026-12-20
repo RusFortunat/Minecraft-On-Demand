@@ -1,53 +1,54 @@
 output "vpc_id" {
-  value = aws_vpc.main.id
+  value = module.network.vpc_id
 }
 
 output "public_subnet_id" {
-  value = aws_subnet.public.id
+  value = module.network.subnet_id
 }
 
 output "minecraft_security_group_id" {
-  value = aws_security_group.minecraft.id
+  value = module.network.server_security_group_id
 }
 
 output "world_volume_id" {
-  value = aws_ebs_volume.world.id
+  value = module.server.world_volume_id
 }
 
 output "ecs_cluster_name" {
-  value = aws_ecs_cluster.main.name
+  value = module.server.cluster_name
 }
 
 output "ecs_service_name" {
-  value = aws_ecs_service.minecraft.name
+  value = module.server.service_name
 }
 
 output "autoscaling_group_name" {
-  value = aws_autoscaling_group.minecraft.name
+  value = module.server.autoscaling_group_name
 }
 
 output "watchdog_repository_url" {
-  value = aws_ecr_repository.watchdog.repository_url
+  value = module.server.watchdog_repository_url
 }
 
-# Where Telegram sends the commands; terraform apply registers it (lambda.tf)
+# Where Telegram sends the commands; terraform apply registers it
+# (modules/server-control/telegram.tf)
 output "bot_url" {
-  value = local.telegram_url
+  value = module.server_control.telegram_url
 }
 
 # The address to add as a connector in an AI client (docs/mcp.md)
 output "mcp_url" {
-  value = local.mcp_url
+  value = module.server_control.mcp_url
 }
 
 # For the GitHub OAuth App's "Authorization callback URL" (docs/authorization.md)
 output "oauth_callback_url" {
-  value = local.oauth_callback_url
+  value = module.auth.callback_url
 }
 
 # For the repository variable AWS_WATCHDOG_ROLE_ARN (.github/workflows/watchdog.yml)
 output "github_watchdog_role_arn" {
-  value = aws_iam_role.github_watchdog.arn
+  value = module.server.github_watchdog_role_arn
 }
 
 output "aws_region" {
@@ -55,5 +56,5 @@ output "aws_region" {
 }
 
 output "server_address" {
-  value = local.server_hostname
+  value = module.server.server_hostname
 }

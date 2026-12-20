@@ -11,7 +11,7 @@ import { withState } from "../state.ts";
 import { notify } from "../telegram/messages.ts";
 import { Role, type McpContext } from "./config.ts";
 
-/** Where the logs tool reads: the log stream prefixes in terraform/ecs.tf */
+/** Where the logs tool reads: the log stream prefixes in terraform/modules/server/ecs.tf */
 const LogSource = {
   Minecraft: "minecraft",
   Watchdog: "watchdog",

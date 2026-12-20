@@ -14,7 +14,7 @@
 locals {
   trail_name = "${var.project_name}-trail"
   # By name, as the bucket policy has to exist before the trail
-  trail_arn = "arn:aws:cloudtrail:${var.aws_region}:${data.aws_caller_identity.current.account_id}:trail/${local.trail_name}"
+  trail_arn = "arn:aws:cloudtrail:${var.region}:${data.aws_caller_identity.current.account_id}:trail/${local.trail_name}"
 
   # Root sign-ins and root activity, and failed sign-ins of anybody
   aws_activity_pattern = jsonencode({
@@ -28,7 +28,7 @@ locals {
   })
 
   # Passing on to the same region would send each event round and round.
-  forward_from_us_east_1 = var.aws_region != "us-east-1"
+  forward_from_us_east_1 = var.region != "us-east-1"
 }
 
 # --- Trail ------------------------------------------------------------------
@@ -126,13 +126,13 @@ resource "aws_cloudwatch_event_rule" "aws_activity" {
 
 resource "aws_cloudwatch_event_target" "aws_activity" {
   rule = aws_cloudwatch_event_rule.aws_activity.name
-  arn  = aws_lambda_function.server_control.arn
+  arn  = var.server_control_arn
 }
 
 resource "aws_lambda_permission" "server_control_aws_activity" {
   statement_id  = "AllowAwsActivityRule"
   action        = "lambda:InvokeFunction"
-  function_name = aws_lambda_function.server_control.function_name
+  function_name = var.server_control_name
   principal     = "events.amazonaws.com"
   source_arn    = aws_cloudwatch_event_rule.aws_activity.arn
 }
@@ -143,7 +143,7 @@ resource "aws_cloudwatch_event_rule" "aws_activity_us_east_1" {
   provider = aws.us_east_1
 
   name          = "${var.project_name}-aws-activity"
-  description   = "Passes root sign-ins and activity, and failed console sign-ins on to ${var.aws_region}"
+  description   = "Passes root sign-ins and activity, and failed console sign-ins on to ${var.region}"
   event_pattern = local.aws_activity_pattern
 }
 
@@ -152,7 +152,7 @@ resource "aws_cloudwatch_event_target" "aws_activity_us_east_1" {
   provider = aws.us_east_1
 
   rule     = aws_cloudwatch_event_rule.aws_activity_us_east_1[0].name
-  arn      = "arn:aws:events:${var.aws_region}:${data.aws_caller_identity.current.account_id}:event-bus/default"
+  arn      = "arn:aws:events:${var.region}:${data.aws_caller_identity.current.account_id}:event-bus/default"
   role_arn = aws_iam_role.forward_aws_activity[0].arn
 }
 
@@ -182,7 +182,7 @@ resource "aws_iam_role_policy" "forward_aws_activity" {
     Statement = [{
       Effect   = "Allow"
       Action   = "events:PutEvents"
-      Resource = "arn:aws:events:${var.aws_region}:${data.aws_caller_identity.current.account_id}:event-bus/default"
+      Resource = "arn:aws:events:${var.region}:${data.aws_caller_identity.current.account_id}:event-bus/default"
     }]
   })
 }

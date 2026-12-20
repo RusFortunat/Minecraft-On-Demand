@@ -7,7 +7,7 @@ ChatGPT, Cursor, VS Code and others. People sign in with their GitHub account at
 [authorization server](authorization.md); only the logins you list get in.
 
 The MCP server is a layer on the Telegram bot's commands for AI clients, so it runs in the
-server-control Lambda (`lambda/server-control/src/mcp/`, `terraform/mcp.tf`): `start`, `stop` and `status` follow the same
+server-control Lambda (`lambda/server-control/src/mcp/`, `terraform/modules/server-control/mcp.tf`): `start`, `stop` and `status` follow the same
 rules as the Telegram commands, and the watchdog's idle stop and runtime limit still apply.
 It is a *resource server*: it does not sign anybody in, it only checks the tokens.
 

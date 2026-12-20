@@ -13,7 +13,8 @@ started from a Telegram group or an AI assistant, and stops by itself when nobod
 
 | Path | Purpose |
 |---|---|
-| `terraform/` | All AWS infrastructure (network, EBS, EC2, ECS, Route 53, Lambda, IAM) |
+| `terraform/` | All AWS infrastructure: `main.tf` joins one module per part |
+| `terraform/modules/` | The parts: network, server, backup, server-control, auth, alarms, api |
 | `terraform/bootstrap/` | One-time setup of the S3 bucket that holds Terraform state |
 | `terraform/backends/` | Per-environment backend config (`staging`, `prod`) |
 | `lambda/server-control/` | Server control (TypeScript): the Telegram bot, alarms and checks; starts and stops the server |
@@ -62,7 +63,7 @@ GitHub Actions builds the watchdog image and pushes it to ECR
 `docker/watchdog/` changes on `main`. The server uses the new image from its next start.
 The workflow logs in to AWS through a role that Terraform creates and that only `main` of
 this repository may use; the AWS account needs GitHub's OIDC provider for it (see the
-comment in `terraform/iam.tf`).
+comment in `terraform/modules/server/ecr.tf`).
 
 Once per setup, after the first `terraform apply`, tell the workflow which role to use and
 build the first image. The server cannot start properly before it exists:
@@ -111,7 +112,8 @@ Look it up the same way and apply again.
 
 `terraform apply` connects the bot again whenever its address, the token or the secret
 changes. For a new token, store it with `aws ssm put-parameter ... --overwrite` and apply;
-for a new secret, raise `value_wo_version` in `terraform/lambda.tf` and apply.
+for a new secret, raise `value_wo_version` in `terraform/modules/server-control/telegram.tf`
+and apply.
 
 The Lambdas are TypeScript that Node runs without a build step, so `terraform apply`
 deploys the files as they are. Their tests need neither AWS, Telegram nor GitHub, only

@@ -14,7 +14,7 @@ resource "aws_launch_template" "minecraft" {
   name                   = var.project_name
   image_id               = data.aws_ssm_parameter.ecs_ami.insecure_value
   instance_type          = var.instance_type
-  vpc_security_group_ids = [aws_security_group.minecraft.id]
+  vpc_security_group_ids = [var.security_group_id]
   update_default_version = true
 
   iam_instance_profile {
@@ -24,11 +24,11 @@ resource "aws_launch_template" "minecraft" {
   # Mounts the world volume, then joins the ECS cluster. The group, service and
   # bot are passed by name: they depend on this template, not the other way round.
   user_data = base64encode(templatefile("${path.module}/user_data.sh.tftpl", {
-    region      = var.aws_region
+    region      = var.region
     cluster     = aws_ecs_cluster.main.name
     service     = local.ecs_service_name
     asg         = var.project_name
-    bot         = local.server_control_name
+    bot         = var.server_control_name
     volume_id   = aws_ebs_volume.world.id
     mount_point = local.world_mount_point
     # An hour after the watchdog's own limit, so it only acts if that failed.
@@ -36,7 +36,7 @@ resource "aws_launch_template" "minecraft" {
   }))
 
   # Holds only the OS and container images; the world is on its own volume
-  # (ebs.tf).
+  # (world.tf).
   block_device_mappings {
     device_name = "/dev/xvda"
 
@@ -73,7 +73,7 @@ resource "aws_autoscaling_group" "minecraft" {
   min_size            = 0
   max_size            = 1 # a hard cap: never pay for a second instance
   desired_capacity    = 0
-  vpc_zone_identifier = [aws_subnet.public.id] # the world volume's zone
+  vpc_zone_identifier = [var.subnet_id] # the world volume's zone
 
   launch_template {
     id      = aws_launch_template.minecraft.id

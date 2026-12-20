@@ -1,4 +1,4 @@
-// The world volume and its backups (EBS snapshots, made by terraform/backup.tf):
+// The world volume and its backups (EBS snapshots, made by terraform/modules/backup):
 // for the alarms when backups stop, and for the MCP backups tool.
 import { DescribeSnapshotsCommand, DescribeVolumesCommand, EC2Client } from "@aws-sdk/client-ec2";
 import { secondsOf } from "../../../../shared/time.ts";

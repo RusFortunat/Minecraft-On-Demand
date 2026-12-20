@@ -1,5 +1,5 @@
-// The bot's settings: the fixed limits and timeouts, and what terraform/lambda.tf
-// puts in the environment.
+// The bot's settings: the fixed limits and timeouts, and what
+// terraform/modules/server-control/main.tf puts in the environment.
 import { DAY, HOUR, MINUTE } from "../../shared/time.ts";
 
 // The units of time, for the bot's modules that read them from here

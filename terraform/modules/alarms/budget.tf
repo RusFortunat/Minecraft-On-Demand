@@ -1,5 +1,5 @@
 # Raises an alarm when the AWS bill gets higher than normal use explains: by email
-# and in the control room, through the alarm topic (alarms.tf). The email does not
+# and in the control room, through the alarm topic (main.tf). The email does not
 # depend on the bot, so it also works if the bot or the server's own limits fail.
 # It does not stop anything, and AWS cost data can be several hours old.
 #

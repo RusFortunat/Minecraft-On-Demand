@@ -10,12 +10,12 @@ terraform {
       source  = "hashicorp/archive"
       version = "~> 2.0"
     }
-    # Makes the webhook secret (lambda.tf)
+    # Makes the webhook secret (modules/server-control/telegram.tf)
     random = {
       source  = "hashicorp/random"
       version = "~> 3.7"
     }
-    # Makes the authorization server's key pair (auth.tf); ephemeral from 4.1
+    # Makes the authorization server's key pair (modules/auth); ephemeral from 4.1
     tls = {
       source  = "hashicorp/tls"
       version = "~> 4.1"
