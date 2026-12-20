@@ -55,6 +55,7 @@ module "backup" {
   max_runtime_hours   = var.max_runtime_hours
   subnet_id           = module.network.subnet_id
   vpc_id              = module.network.vpc_id
+  world_volume_size   = var.world_volume_size
   world_volume_id     = module.server_storage.world_volume_id
   world_volume_arn    = module.server_storage.world_volume_arn
   world_name          = module.names.world_name
@@ -83,12 +84,14 @@ module "server_control" {
   server_hostname        = module.names.server_hostname
 
   world_volume_id       = module.server_storage.world_volume_id
-  world_name            = module.names.world_name
   server_log_group_name = module.server_storage.log_group_name
   server_log_group_arn  = module.server_storage.log_group_arn
 
   alarm_topic_arn = module.alarms.topic_arn
   budget_name     = module.alarms.budget_name
+
+  backup_bucket_name = module.backup.bucket_name
+  backup_bucket_arn  = module.backup.bucket_arn
 
   api_id            = module.api.id
   api_execution_arn = module.api.execution_arn

@@ -71,11 +71,11 @@ test("backups lists the snapshots, newest first", async () => {
   const { access_token } = await mcp.signIn();
   const now = mcp.world.aws.now;
   mcp.world.aws.backups = [
-    { id: "snap-old", createdAt: now - 8 * DAY, sizeGiB: 10, check: "ok" },
-    { id: "snap-new", createdAt: now - DAY, sizeGiB: 10, check: "damaged: region r.0.0.mca" },
+    { id: "world/old.tar.zst", createdAt: now - 8 * DAY, sizeGiB: 4.2, check: "ok" },
+    { id: "failed/new.tar.zst", createdAt: now - DAY, sizeGiB: 4.3, check: "failed" },
   ];
   const text = (await mcp.call(access_token, "backups")).content[0].text;
-  assert.match(text, /^2026-12-20T12:00:00\.000Z  snap-new  10 GiB  check: damaged: region r\.0\.0\.mca\n.*snap-old/);
+  assert.match(text, /^2026-12-20T12:00:00\.000Z  failed\/new\.tar\.zst  4\.3 GiB  check: failed\n.*world\/old/);
 });
 
 test("costs tells this month's spending, the forecast and the budget", async () => {

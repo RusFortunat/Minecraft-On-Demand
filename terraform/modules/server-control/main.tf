@@ -29,7 +29,7 @@ locals {
     STATE_PARAM               = aws_ssm_parameter.bot_state.name
     SERVER_ADDRESS            = var.server_hostname
     VOLUME_ID                 = var.world_volume_id
-    BACKUP_NAME               = var.world_name
+    BACKUP_BUCKET             = var.backup_bucket_name
     MAX_RUNTIME_HOURS         = tostring(var.max_runtime_hours)
     ALARM_TOPIC_ARN           = var.alarm_topic_arn
     # For the MCP server's logs and costs tools

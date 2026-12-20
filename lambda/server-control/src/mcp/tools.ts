@@ -160,7 +160,7 @@ const TOOLS: Tool[] = [
     name: "backups",
     title: "World backups",
     role: Role.Owner,
-    description: "The world's backups (snapshots), newest first, with the backup job's check of each.",
+    description: "The world's backups (archives in S3), newest first, with the backup job's check of each.",
     inputSchema: NO_ARGUMENTS,
     annotations: READS_ONLY,
     run: backups,

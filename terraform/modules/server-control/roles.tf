@@ -32,8 +32,15 @@ data "aws_iam_policy_document" "server_control" {
 
   statement {
     sid       = "Describe"
-    actions   = ["ec2:DescribeInstances", "ec2:DescribeSnapshots", "ec2:DescribeVolumes"]
+    actions   = ["ec2:DescribeInstances", "ec2:DescribeVolumes"]
     resources = ["*"] # these actions don't support anything narrower
+  }
+
+  # Which backups there are: the names and sizes of the archives, never their content
+  statement {
+    sid       = "ListBackups"
+    actions   = ["s3:ListBucket"]
+    resources = [var.backup_bucket_arn]
   }
 
   statement {
