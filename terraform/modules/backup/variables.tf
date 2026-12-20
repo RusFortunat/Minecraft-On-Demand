@@ -40,6 +40,11 @@ variable "vpc_id" {
 }
 
 # --- From the server-storage module -----------------------------------------
+variable "world_volume_size" {
+  description = "Size of the world volume in GiB; the backup instance's disk is a bit larger"
+  type        = number
+}
+
 variable "world_volume_id" {
   description = "ID of the world volume to back up"
   type        = string

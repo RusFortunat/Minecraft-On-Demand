@@ -1,11 +1,15 @@
 #!/bin/bash
-# Weekly backup, run by a small temporary instance (see main.tf):
+# Weekly backup to S3, run by a small temporary instance (see main.tf):
 #   1. Wait until the server is off, so that the world is completely saved.
-#   2. Take a snapshot of the world volume. The volume itself is not touched,
-#      and the server can be started again right away.
-#   3. Restore the snapshot to a temporary volume and check every world file.
-#   4. Only if the check passes, mark the snapshot as ok and delete the oldest.
-# A snapshot that fails the check never replaces a good one.
+#   2. Snapshot the world volume and restore it to a temporary volume. The world
+#      volume itself is not touched, and the server can be started again right away.
+#   3. Archive the world folder to the bucket, under checking/. The snapshot is
+#      deleted as soon as the archive is uploaded.
+#   4. Download the archive again, unpack it on this instance's own disk and
+#      check every world file in it: the check sees exactly what is stored.
+#   5. Only if the check passes, move the archive to world/ and delete the oldest
+#      there, and every snapshot of the world that is left. One that fails goes to
+#      failed/: a failed archive never replaces a good one.
 #
 # Terraform fills in the dollar-brace placeholders, so shell variables are
 # written without braces here.
@@ -17,13 +21,36 @@ shutdown -h "+$(((${wait_hours} + 3) * 60))"
 
 export AWS_REGION="${region}" AWS_DEFAULT_OUTPUT=text
 name="${name}"
-mount_point=/mnt/check
+bucket="${bucket}"
+mount_point=/mnt/world
+unpacked=/var/tmp/check # on this instance's own disk, which is large enough
+archive="$(date -u +%Y-%m-%dT%H-%M-%SZ).tar.zst"
 snapshot="" volume="" status=failed report="the backup job stopped unexpectedly"
 
-snapshots() { # <check status,...>: newest first
+# <prefix>: the archives' keys, newest first (their names sort by time)
+archives() {
+  aws s3api list-objects-v2 --bucket "$bucket" --prefix "$1" --query 'Contents[].Key' \
+    | tr '\t' '\n' | grep -v '^None$' | sort -r || true
+}
+
+delete_archives() {
+  while read -r key; do
+    aws s3 rm "s3://$bucket/$key" --only-show-errors
+  done
+}
+
+# <from folder> <to folder>: moves this run's archive. Without tags, which the
+# archives don't have: copying them would need two more permissions.
+move_archive() {
+  aws s3 mv "s3://$bucket/$1$archive" "s3://$bucket/$2$archive" \
+    --copy-props metadata-directive --only-show-errors
+}
+
+# Every snapshot of the world: this run's, one a stopped run left behind, and the
+# weekly snapshots from before the backups went to S3
+snapshots() {
   aws ec2 describe-snapshots --owner-ids self \
-    --filters "Name=tag:Backup,Values=$name" "Name=tag:Check,Values=$1" \
-    --query 'reverse(sort_by(Snapshots,&StartTime))[].[SnapshotId]'
+    --filters "Name=tag:Backup,Values=$name" --query 'Snapshots[].[SnapshotId]'
 }
 
 delete_snapshots() {
@@ -39,26 +66,23 @@ finish() {
   # Fails harmlessly once the volume is attached: then it is deleted together
   # with the instance.
   [ -z "$volume" ] || aws ec2 delete-volume --volume-id "$volume" 2> /dev/null
+  [ -z "$snapshot" ] || aws ec2 delete-snapshot --snapshot-id "$snapshot" 2> /dev/null
 
-  if [ -n "$snapshot" ]; then
-    aws ec2 create-tags --resources "$snapshot" --tags "Key=Check,Value=$status"
-    # Keep the newest good backups, plus this one if it failed, for inspection.
-    snapshots ok | tail -n "+$((${keep} + 1))" | delete_snapshots
-    snapshots failed,checking | grep -vx "$snapshot" | delete_snapshots
-  fi
-
-  message="backup $status: $snapshot $report"
+  message="backup $status: $archive $report"
   echo "$message" | tee /dev/console
   stream="backup/$(date -u +%Y-%m-%dT%H-%M-%S)"
   aws logs create-log-stream --log-group-name "${log_group}" --log-stream-name "$stream"
   jq -n --arg m "$message" --arg t "$(date +%s%3N)" '[{timestamp: ($t | tonumber), message: $m}]' > /tmp/log.json
   aws logs put-log-events --log-group-name "${log_group}" --log-stream-name "$stream" \
     --log-events file:///tmp/log.json
-  if [ "$status" != ok ]; then
-    jq -n --arg r "$report" '{alarm: ("the weekly backup failed. The last good backups are kept.\n" + $r)}' > /tmp/alarm.json
-    aws lambda invoke --function-name "${bot}" --invocation-type Event \
-      --cli-binary-format raw-in-base64-out --payload file:///tmp/alarm.json /dev/null
+  # The control room hears either way: a silent notification, or an alarm that rings
+  if [ "$status" = ok ]; then
+    jq -n --arg a "$archive" --arg r "$report" '{notify: ("Weekly backup done: " + $a + "\n" + $r)}' > /tmp/bot.json
+  else
+    jq -n --arg r "$report" '{alarm: ("the weekly backup failed. The last good backups are kept.\n" + $r)}' > /tmp/bot.json
   fi
+  aws lambda invoke --function-name "${bot}" --invocation-type Event \
+    --cli-binary-format raw-in-base64-out --payload file:///tmp/bot.json /dev/null
   shutdown -h now
 }
 trap finish EXIT
@@ -79,7 +103,9 @@ ${check_world}
 PY
 
 command -v jq > /dev/null || dnf install -y -q jq
+command -v zstd > /dev/null || dnf install -y -q zstd
 
+# --- 1. Wait until the server is off ------------------------------------------
 # The volume is attached to the server's instance for as long as that exists, and
 # becomes "available" only after Minecraft has stopped and the disk is unmounted.
 server_off() {
@@ -89,10 +115,11 @@ report="the server was still running after ${wait_hours} hours"
 wait_for "$((${wait_hours} * 60))" 60 server_off
 report="the backup job stopped unexpectedly"
 
+# --- 2. A copy of the world volume --------------------------------------------
 tags="{Key=Name,Value=$name},{Key=Backup,Value=$name},{Key=Project,Value=${project}}"
 snapshot=$(aws ec2 create-snapshot --volume-id "${volume_id}" \
-  --description "Weekly backup of the Minecraft world" \
-  --tag-specifications "ResourceType=snapshot,Tags=[$tags,{Key=Check,Value=checking}]" \
+  --description "Copy of the Minecraft world for its weekly backup" \
+  --tag-specifications "ResourceType=snapshot,Tags=[$tags]" \
   --query SnapshotId)
 
 snapshot_done() {
@@ -123,8 +150,38 @@ find_device() {
 wait_for 60 2 find_device
 
 mkdir -p "$mount_point"
-if ! mount "$device" "$mount_point"; then
+if ! mount -o ro "$device" "$mount_point"; then
   report="the file system cannot be mounted"
-elif report=$(python3 /tmp/check_world.py "$mount_point/data" 2>&1 | tail -20); then
+  exit 1
+fi
+
+# --- 3. Archive it to S3 ------------------------------------------------------
+# The world folder as data/, with numeric owners, as the server writes it. S3
+# needs the size of a stream over 50 GB up front; the archive is smaller.
+size=$(du -sb "$mount_point/data" | cut -f1)
+report="the archive could not be uploaded"
+tar -C "$mount_point" --numeric-owner -cf - data | zstd -q -T0 \
+  | aws s3 cp - "s3://$bucket/checking/$archive" --expected-size "$size" --only-show-errors
+aws ec2 delete-snapshot --snapshot-id "$snapshot"
+snapshot=""
+
+# --- 4. Unpack it again and check the world -----------------------------------
+mkdir -p "$unpacked"
+report="the archive cannot be downloaded or unpacked"
+aws s3 cp "s3://$bucket/checking/$archive" - --only-show-errors | zstd -dq \
+  | tar -C "$unpacked" --numeric-owner -xf -
+
+# --- 5. Keep it, or set it aside ----------------------------------------------
+if summary=$(python3 /tmp/check_world.py "$unpacked/data" 2>&1 | tail -20); then
+  report="the checked archive could not be moved to world/"
+  move_archive checking/ world/
+  archives world/ | tail -n "+$((${keep} + 1))" | delete_archives
+  snapshots | delete_snapshots
+  report="$summary"
   status=ok
+else
+  report="$summary"
+  # Kept for a look at what went wrong, until the next one fails
+  move_archive checking/ failed/
+  archives failed/ | tail -n +2 | delete_archives
 fi

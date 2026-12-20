@@ -20,7 +20,7 @@ It is a *resource server*: it does not sign anybody in, it only checks the token
 | `start` | player, owner | Starts the server, like `/start` |
 | `stop` | player, owner | Stops it and saves the world, like `/stop`: refuses while somebody plays |
 | `logs` | owner | The newest lines of the Minecraft or the watchdog log (`source`, `minutes`, `lines`) |
-| `backups` | owner | The world's snapshots, newest first, with the backup job's check of each |
+| `backups` | owner | The world's backup archives in S3, newest first, with the backup job's check of each |
 | `costs` | owner | This month's AWS costs so far, AWS's forecast, and the budget |
 
 A person sees only the tools of their role. `start` and `stop` are posted silently in the

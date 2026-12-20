@@ -78,7 +78,7 @@ export class World {
       playersGroup: PLAYERS, controlGroup: CONTROL, tokenParam: "token", secretParam: "secret",
       stateParam: "state", serverAddress: "mc.example.com", maxRuntimeHours: 12,
       aws: {
-        cluster: "c", service: "s", asg: "a", volumeId: "vol", backupName: "world", alarmTopic: "topic",
+        cluster: "c", service: "s", asg: "a", volumeId: "vol", backupBucket: "backups", alarmTopic: "topic",
         logGroup: "/ecs/mc", budgetName: "monthly", accountId: "123",
       },
       ...config,

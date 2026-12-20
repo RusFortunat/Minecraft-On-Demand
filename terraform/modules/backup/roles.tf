@@ -1,6 +1,7 @@
 # --- Backup instance role ---------------------------------------------------
-# It reads the world only through snapshots, and can change or delete only this
-# project's snapshots and its own temporary volume, never the world volume.
+# It reads the world only through a snapshot, which it deletes again, and can
+# change or delete only this project's snapshots, its own temporary volume and
+# the archives in the backup bucket, never the world volume.
 locals {
   ec2_arn       = "arn:aws:ec2:${var.region}:${data.aws_caller_identity.current.account_id}"
   snapshot_arns = "arn:aws:ec2:${var.region}::snapshot/*"
@@ -84,8 +85,8 @@ data "aws_iam_policy_document" "backup" {
   }
 
   statement {
-    sid       = "MarkAndDeleteOwnSnapshots"
-    actions   = ["ec2:CreateTags", "ec2:DeleteSnapshot"]
+    sid       = "DeleteOwnSnapshots"
+    actions   = ["ec2:DeleteSnapshot"]
     resources = [local.snapshot_arns]
 
     condition {
@@ -106,6 +107,19 @@ data "aws_iam_policy_document" "backup" {
       variable = "aws:ResourceTag/Name"
       values   = ["${var.world_name}-check", "${var.project_name}-backup"]
     }
+  }
+
+  statement {
+    sid       = "ListArchives"
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.backups.arn]
+  }
+
+  # Upload, download for the check, move between checking/, world/ and failed/
+  statement {
+    sid       = "WriteAndCheckArchives"
+    actions   = ["s3:PutObject", "s3:GetObject", "s3:DeleteObject", "s3:AbortMultipartUpload"]
+    resources = ["${aws_s3_bucket.backups.arn}/*"]
   }
 
   statement {

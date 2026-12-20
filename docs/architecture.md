@@ -60,7 +60,7 @@ The bot sends two kinds of messages:
 | EC2 instance | Runs the task | Fast CPU, see [Why EC2](#why-ec2) |
 | `minecraft` container | The game server. Only whitelisted accounts can join | |
 | `watchdog` container | Updates DNS, counts players, stops the server | Makes sure the server does not keep running and costing money |
-| EBS volume (gp3, 50 GB) | Stores the world on an SSD, see [Storage and backups](#storage-and-backups) | The instance and its own disk are deleted after every session |
+| EBS volume (gp3, 100 GB) | Stores the world on an SSD, see [Storage and backups](#storage-and-backups) | The instance and its own disk are deleted after every session |
 | Route 53 | Maps the server's name to its current IP address | The IP address changes on every start |
 | ECR | Stores the watchdog image, which GitHub Actions builds | The instance pulls `latest` on every start |
 | CloudWatch Logs | Logs of both containers, kept for 7 days | Shows what happened after the instance is gone |
@@ -125,44 +125,91 @@ The world is on an encrypted gp3 volume, an SSD with an NVMe interface (3,000 IO
 destroys, and Terraform refuses to destroy it there too. The server stack can be destroyed
 and built again without touching it.
 
-**More space:** increase `world_volume_size` and apply the persistent stack. The extra space is
-used from the next start. A volume can never be made smaller.
+**More space:** increase `world_volume_size` (100 GB by default) and apply the persistent
+stack. The server's boot script grows the file system to the new size at the next start. A
+volume can never be made smaller.
 
 **Backups:** every Monday at 10:00 UTC (`backup_schedule`) a small temporary instance:
 
 1. Waits until the server is off, so the world is completely saved and nobody is
    interrupted.
-2. Takes a snapshot of the volume. The server can be started again right away.
-3. Restores the snapshot to a temporary volume and reads every chunk and player file on
-   it. This also proves that the backup can be restored.
-4. If nothing is damaged, marks the snapshot `Check=ok` and keeps the newest two of those
-   (`backup_count`). Otherwise marks it `Check=failed` and leaves the good ones alone.
-5. Deletes the temporary volume and itself.
+2. Takes a snapshot of the volume and restores it to a temporary volume. The server can be
+   started again right away.
+3. Archives the world folder (`tar` + `zstd`) to the project's backup bucket, and deletes
+   the snapshot.
+4. Downloads the archive again, unpacks it and reads every chunk and player file in it.
+   This checks exactly what is stored, and proves that it can be unpacked.
+5. If nothing is damaged, moves it to `world/<time>.tar.zst` and keeps the newest two there
+   (`backup_count`). Otherwise moves it to `failed/` and leaves the good ones alone.
+6. Deletes the temporary volume and itself.
+
+The control room gets the result either way: a silent notification when the backup is good,
+an alarm when it failed. The players' group hears nothing about backups.
+
+The bucket (`<project>-backups-<account id>`) is private and encrypted, and Terraform
+refuses to destroy it, like the volume. An archive can be downloaded and opened anywhere:
+
+```sh
+aws s3 ls s3://minecraft-on-demand-backups-<account-id>/world/
+aws s3 cp s3://minecraft-on-demand-backups-<account-id>/world/<time>.tar.zst - \
+  | zstd -d | tar -x   # unpacks to ./data, the server's /data folder
+```
 
 The result is written to the CloudWatch log group, in a stream named `backup/<date>`. The
 check finds damaged files, not unwanted changes such as a destroyed building or blocks
 removed by a mod update.
 
-**Restoring a snapshot** (stop the server first). It creates a new volume and keeps the old
-one, so nothing is lost if you pick the wrong day:
+**Restoring a backup** (stop the server first). It fills a new volume and keeps the old
+one, so nothing is lost if you pick the wrong day. A temporary instance from the backup
+job's launch template does the work: its role may read the bucket and attach a volume
+named `minecraft-on-demand-world-check`.
 
 ```sh
-# 1. find the snapshot
-aws ec2 describe-snapshots --region eu-central-1 --owner-ids self \
-  --filters Name=tag:Backup,Values=minecraft-on-demand-world Name=tag:Check,Values=ok \
-  --query 'sort_by(Snapshots,&StartTime)[].[SnapshotId,StartTime]' --output text
-
-# 2. create a volume from it; prints the new volume ID
+# 1. a new empty volume, named so that the backup role may attach it
 aws ec2 create-volume --region eu-central-1 --availability-zone eu-central-1a \
-  --volume-type gp3 --snapshot-id <snapshot-id> --query VolumeId --output text
+  --volume-type gp3 --size 100 --encrypted --query VolumeId --output text \
+  --tag-specifications \
+  'ResourceType=volume,Tags=[{Key=Name,Value=minecraft-on-demand-world-check}]'
 
-# 3. make Terraform use the new volume; the server stack finds it by name at its next apply
+# 2. fill it: put the new volume ID and the archive's name into restore.sh (below), then
+aws ec2 run-instances --region eu-central-1 \
+  --launch-template LaunchTemplateName=minecraft-on-demand-backup \
+  --user-data file://restore.sh --query 'Instances[0].InstanceId' --output text
+# the instance terminates itself when done; its result is in /var/log/cloud-init-output.log
+# (EC2 console: Actions > Monitor > Get system log)
+
+# 3. make Terraform use the new volume; the apply also gives it the world's name
 cd terraform/persistent
 terraform output world_volume_id   # note the old volume ID
 terraform state rm module.server_storage.aws_ebs_volume.world
 terraform import module.server_storage.aws_ebs_volume.world <new-volume-id>
 terraform apply
 terraform -chdir=../server apply
+```
+
+`restore.sh`:
+
+```sh
+#!/bin/bash
+set -euo pipefail
+trap 'shutdown -h now' EXIT
+volume=<new-volume-id>
+archive=s3://minecraft-on-demand-backups-<account-id>/world/<time>.tar.zst
+export AWS_REGION=eu-central-1
+dnf install -y -q zstd
+token=$(curl -sf -X PUT http://169.254.169.254/latest/api/token \
+  -H "X-aws-ec2-metadata-token-ttl-seconds: 300")
+instance=$(curl -sf -H "X-aws-ec2-metadata-token: $token" \
+  http://169.254.169.254/latest/meta-data/instance-id)
+aws ec2 attach-volume --volume-id "$volume" --instance-id "$instance" --device /dev/sdf
+serial=$(echo "$volume" | tr -d -)
+until device=$(lsblk -dno PATH,SERIAL | awk -v s="$serial" '$2 == s { print $1 }') \
+  && [ -n "$device" ]; do sleep 2; done
+mkfs.xfs -q "$device"
+mkdir -p /mnt/world && mount "$device" /mnt/world
+aws s3 cp "$archive" - | zstd -d | tar -C /mnt/world --numeric-owner -x
+umount /mnt/world
+echo "restore done: $(basename "$archive")"
 ```
 
 When the restored world is fine, delete the old volume in the AWS console. It is billed

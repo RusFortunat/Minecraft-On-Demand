@@ -1,8 +1,14 @@
-# Weekly backup of the world. A schedule starts a small temporary instance that
-# waits until the server is off, takes a snapshot, restores it to a temporary
-# volume and checks the world files on it. Old snapshots are deleted only after
-# the new one has passed. The instance then terminates itself. See
-# user_data.sh.tftpl; roles in roles.tf.
+# Weekly backup of the world to S3. A schedule starts a small temporary instance
+# that waits until the server is off, archives the world from a snapshot to the
+# bucket (bucket.tf), unpacks the archive again and checks the world in it. Old
+# archives are deleted only after the new one has passed. The instance then
+# terminates itself. See user_data.sh.tftpl; roles in roles.tf.
+
+locals {
+  # The instance's own disk holds the OS and the unpacked archive for the check,
+  # which is never bigger than the world volume.
+  os_disk_gib = 10
+}
 
 data "aws_caller_identity" "current" {}
 
@@ -39,6 +45,17 @@ resource "aws_launch_template" "backup" {
     arn = aws_iam_instance_profile.backup.arn
   }
 
+  block_device_mappings {
+    device_name = "/dev/xvda"
+
+    ebs {
+      volume_size           = var.world_volume_size + local.os_disk_gib
+      volume_type           = "gp3"
+      encrypted             = true
+      delete_on_termination = true
+    }
+  }
+
   network_interfaces {
     subnet_id                   = var.subnet_id
     security_groups             = [aws_security_group.backup.id]
@@ -52,6 +69,7 @@ resource "aws_launch_template" "backup" {
     project           = var.project_name
     name              = var.world_name
     volume_id         = var.world_volume_id
+    bucket            = aws_s3_bucket.backups.id
     keep              = var.backup_count
     wait_hours        = var.max_runtime_hours + 1 # the server is off by then
     log_group         = var.log_group_name

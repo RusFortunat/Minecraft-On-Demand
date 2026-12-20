@@ -73,11 +73,6 @@ variable "world_volume_id" {
   type        = string
 }
 
-variable "world_name" {
-  description = "Name of the world volume, and the Backup tag on its snapshots"
-  type        = string
-}
-
 variable "server_log_group_name" {
   description = "Log group of the Minecraft server, for the MCP server's logs tool"
   type        = string
@@ -96,6 +91,17 @@ variable "alarm_topic_arn" {
 
 variable "budget_name" {
   description = "Monthly budget, for the MCP server's costs tool"
+  type        = string
+}
+
+# --- From the backup module -------------------------------------------------
+variable "backup_bucket_name" {
+  description = "Bucket with the world's backups, for the backup alarm and the MCP backups tool"
+  type        = string
+}
+
+variable "backup_bucket_arn" {
+  description = "ARN of the backup bucket"
   type        = string
 }
 

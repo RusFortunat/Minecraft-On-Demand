@@ -10,11 +10,11 @@ API on 2026-12-17. They exclude tax unless stated; "with VAT" adds 19%.
 
 | Play time per month | Without VAT | With VAT |
 |---|---|---|
-| 0 hours (server never started) | $6.22 | $7.40 |
-| 10 hours | $11.97 | **$14.24** |
-| 20 hours | $17.72 | **$21.08** |
+| 0 hours (server never started) | $10.75 | $12.79 |
+| 10 hours | $16.50 | **$19.63** |
+| 20 hours | $22.25 | **$26.47** |
 
-This assumes 2-hour sessions, a 50 GB volume and 10 GB of stored backups. Play time is how long the server is in use,
+This assumes 2-hour sessions, a 100 GB volume and 10 GB of stored backups. Play time is how long the server is in use,
 not the sum over all players: five friends playing together for two hours is two hours.
 
 ## While the server runs
@@ -53,18 +53,19 @@ Billed all month, whether anyone plays or not.
 
 | Resource | Price | Assumed use | Per month |
 |---|---|---|---|
-| World volume (EBS gp3) | $0.0952 per GB-month | 50 GB | $4.76 |
-| World backups (EBS snapshots) | $0.054 per GB-month | 10 GB | $0.54 |
-| Weekly backup job (`t3.small` and a temporary 50 GB volume) | about $0.04 per hour | 1 hour a week | $0.16 |
+| World volume (EBS gp3) | $0.0952 per GB-month | 100 GB | $9.52 |
+| World backups (S3 Standard) | $0.0245 per GB-month | 10 GB (two archives) | $0.25 |
+| Weekly backup job (`t3.small`, a temporary 100 GB volume and a 110 GB disk to unpack on) | about $0.05 per hour | 1 hour a week (assumption) | $0.22 |
 | Route 53 hosted zone | $0.50 per month | 1 zone | $0.50 |
 | Domain (`.click`) | $3.00 per year | 1 domain | $0.25 |
 | ECR image storage | $0.10 per GB-month | 0.06 GB (the 5 kept images share almost all of it) | $0.01 |
 | Terraform state in S3 | $0.0245 per GB-month | a few KB | $0.00 |
-| **Total** | | | **$6.22** ($7.40 with VAT) |
+| **Total** | | | **$10.75** ($12.79 with VAT) |
 
 The volume is billed for its full size, however little of it is used. Backups are billed
-for what they store: one full copy of the used space, plus what changed between the two
-weekly backups. If the server is running when the backup is due, the job waits for it,
+for what they store: each one is a full compressed archive of the used space, so two
+backups of a 10 GB world are about 10 GB. Moving them to a cheaper storage class is worth
+it only once they are much larger. If the server is running when the backup is due, the job waits for it,
 which costs $0.03 per hour.
 
 ### A larger volume
@@ -73,8 +74,9 @@ Total per month with VAT:
 
 | Volume | Stored backups | 0 hours | 10 hours | 20 hours |
 |---|---|---|---|---|
-| 50 GB (current) | 10 GB | $7.40 | $14.24 | $21.08 |
-| 100 GB | 20 GB | $13.74 | $20.59 | $27.43 |
+| 50 GB | 10 GB | $7.06 | $13.90 | $20.74 |
+| 100 GB (current) | 10 GB | $12.79 | $19.63 | $26.47 |
+| 200 GB | 20 GB | $24.54 | $31.39 | $38.23 |
 
 ## Usage-based costs
 
@@ -120,9 +122,9 @@ Total per month under the same assumptions, with VAT:
 
 | Instance | CPU | Memory | Per hour, without VAT | 10 hours | 20 hours |
 |---|---|---|---|---|---|
-| `m8azn.xlarge` (current) | 4 cores, up to 5 GHz | 16 GB | $0.4947 | $14.24 | $21.08 |
-| `m8a.xlarge` | 4 cores, up to 4.5 GHz | 16 GB | $0.2916 | $11.48 | $15.57 |
-| `m8azn.large` | 2 cores, up to 5 GHz | 8 GB | $0.2473 | $10.88 | $14.36 |
+| `m8azn.xlarge` (current) | 4 cores, up to 5 GHz | 16 GB | $0.4947 | $19.63 | $26.47 |
+| `m8a.xlarge` | 4 cores, up to 4.5 GHz | 16 GB | $0.2916 | $16.87 | $20.96 |
+| `m8azn.large` | 2 cores, up to 5 GHz | 8 GB | $0.2473 | $16.27 | $19.75 |
 
 To switch, set `instance_type`, and for `m8azn.large` also lower `task_memory` to fit 8 GB.
 

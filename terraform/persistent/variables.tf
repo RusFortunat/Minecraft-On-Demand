@@ -19,7 +19,7 @@ variable "availability_zone" {
 variable "world_volume_size" {
   description = "Size of the world volume in GiB. It can be increased at any time (used from the next start) but never decreased."
   type        = number
-  default     = 50
+  default     = 100
 }
 
 variable "backup_schedule" {

@@ -44,7 +44,8 @@ export interface AwsNames {
   service: string;
   asg: string;
   volumeId: string;
-  backupName: string;
+  /** S3 bucket with the world's backups */
+  backupBucket: string;
   /** SNS topic that emails urgent alarms */
   alarmTopic: string;
   /** The server's CloudWatch log group, for the MCP logs tool */
@@ -85,7 +86,7 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
       service: get("ECS_SERVICE"),
       asg: get("ASG_NAME"),
       volumeId: get("VOLUME_ID"),
-      backupName: get("BACKUP_NAME"),
+      backupBucket: get("BACKUP_BUCKET"),
       alarmTopic: get("ALARM_TOPIC_ARN"),
       logGroup: get("SERVER_LOG_GROUP"),
       budgetName: get("BUDGET_NAME"),
