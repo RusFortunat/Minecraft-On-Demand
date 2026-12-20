@@ -20,8 +20,9 @@ __pycache__/
 *.pyc
 .venv/
 
-# Local Minecraft test data
-docker/minecraft/data/
+# Local Minecraft test data and mods
+docker/minecraft/data*/
+docker/minecraft/mods/
 docker/minecraft/server.local.env
 
 # Local Claude config

@@ -41,13 +41,24 @@ variable "minecraft_whitelist" {
 variable "instance_type" {
   description = "EC2 instance type for the server (x86_64). Adjust task_memory when changing it."
   type        = string
-  default     = "m8azn.xlarge" # 4 cores, up to 5 GHz, 16 GB
+  default     = "r8a.xlarge" # 4 cores, up to 4.5 GHz, 32 GB: room for the modpack
 }
 
 variable "task_memory" {
   description = "Memory for the ECS task in MiB. Leave about 2 GB of the instance for the OS and the ECS agent, or the task cannot be placed."
   type        = number
-  default     = 14336
+  default     = 30720
+}
+
+variable "java_heap_memory" {
+  description = "Minecraft's Java heap in MiB. The rest of the task's memory is for Java itself (mods load a lot of code) and the watchdog."
+  type        = number
+  default     = 16384
+
+  validation {
+    condition     = var.java_heap_memory <= var.task_memory - 4096
+    error_message = "Leave at least 4 GB of task_memory beside the heap."
+  }
 }
 
 variable "shutdown_idle_minutes" {

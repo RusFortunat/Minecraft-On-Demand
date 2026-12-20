@@ -19,6 +19,11 @@ export async function serverUp(ctx: Context) {
   await Promise.all(groups(ctx).map((chat) => post(ctx, chat, text, chat !== ctx.config.playersGroup)));
 }
 
+/** The server is off: its instance is gone, after any kind of stop. Control room only. */
+export function serverOff(ctx: Context): Promise<boolean> {
+  return notify(ctx, "The server is off: its instance is removed.");
+}
+
 /** Answer a command in its group. The control room sees the players' commands too. */
 export async function answer(ctx: Context, chat: string, command: string, who: string, text: string) {
   await post(ctx, chat, text, false);

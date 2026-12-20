@@ -28,6 +28,16 @@ test("the server being up rings for the players, and is silent in the control ro
   ]);
 });
 
+test("the instance being removed is silent, in the control room only", async () => {
+  const world = new World();
+  await world.handler({
+    source: "aws.autoscaling",
+    "detail-type": "EC2 Instance Terminate Successful",
+    detail: { AutoScalingGroupName: "a", EC2InstanceId: "i-1" },
+  });
+  assert.deepEqual(world.sent, [{ chat: CONTROL, text: "The server is off: its instance is removed.", silent: true }]);
+});
+
 test("a notification is silent, in the control room only", async () => {
   const world = new World();
   await world.handler({ notify: "Stopping the server: nobody has been online for 10 minutes." });

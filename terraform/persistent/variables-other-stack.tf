@@ -26,6 +26,12 @@ variable "task_memory" {
   default     = null
 }
 
+variable "java_heap_memory" {
+  description = "Read by the server stack only"
+  type        = any
+  default     = null
+}
+
 variable "shutdown_idle_minutes" {
   description = "Read by the server stack only"
   type        = any

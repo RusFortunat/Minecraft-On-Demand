@@ -1,7 +1,7 @@
 # Minecraft On Demand
 
 On-demand Minecraft server on AWS. The server runs on ECS with an EC2 instance
-(`m8azn.xlarge`: 4 cores, up to 5 GHz, 16 GB) that exists only while someone plays. It is
+(`r8a.xlarge`: 4 cores, up to 4.5 GHz, 32 GB) that exists only while someone plays. It is
 started from a Telegram group or an AI assistant, and stops by itself when nobody is online.
 
 - [Architecture](docs/architecture.md): how it works, start and stop, failure cases

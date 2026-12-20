@@ -20,9 +20,8 @@ locals {
 
   minecraft_env = merge(local.server_env, local.whitelist_env, {
     EULA = "TRUE"
-    TYPE = "VANILLA"
-    # JVM heap: ~75% of the task memory, leaving room for the JVM and OS.
-    MEMORY = "${floor(var.task_memory * 0.75)}M"
+    # Java heap; the rest of the task's memory is for Java itself and the mods' code
+    MEMORY = "${var.java_heap_memory}M"
   })
 
   watchdog_env = {
