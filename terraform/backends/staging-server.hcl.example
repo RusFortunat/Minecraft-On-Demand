@@ -1,0 +1,5 @@
+# Copy to staging-server.hcl: the same bucket and region as staging.hcl, but the
+# server stack's own key
+bucket = "minecraft-on-demand-tfstate-<account-id>"
+key    = "staging/server.tfstate"
+region = "eu-central-1"

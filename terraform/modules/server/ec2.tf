@@ -26,17 +26,17 @@ resource "aws_launch_template" "minecraft" {
   user_data = base64encode(templatefile("${path.module}/user_data.sh.tftpl", {
     region      = var.region
     cluster     = aws_ecs_cluster.main.name
-    service     = local.ecs_service_name
-    asg         = var.project_name
+    service     = var.service_name
+    asg         = var.autoscaling_group_name
     bot         = var.server_control_name
-    volume_id   = aws_ebs_volume.world.id
+    volume_id   = var.world_volume_id
     mount_point = local.world_mount_point
     # An hour after the watchdog's own limit, so it only acts if that failed.
     hard_limit_hours = var.max_runtime_hours + 1
   }))
 
   # Holds only the OS and container images; the world is on its own volume
-  # (world.tf).
+  # (server-storage module).
   block_device_mappings {
     device_name = "/dev/xvda"
 
@@ -69,7 +69,7 @@ resource "aws_launch_template" "minecraft" {
 }
 
 resource "aws_autoscaling_group" "minecraft" {
-  name                = var.project_name
+  name                = var.autoscaling_group_name
   min_size            = 0
   max_size            = 1 # a hard cap: never pay for a second instance
   desired_capacity    = 0

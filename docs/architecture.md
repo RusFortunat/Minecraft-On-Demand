@@ -121,9 +121,11 @@ while people are playing.
 ## Storage and backups
 
 The world is on an encrypted gp3 volume, an SSD with an NVMe interface (3,000 IOPS,
-125 MB/s). Terraform refuses to destroy it.
+125 MB/s). It is in the persistent stack (`terraform/persistent/`), which automation never
+destroys, and Terraform refuses to destroy it there too. The server stack can be destroyed
+and built again without touching it.
 
-**More space:** increase `world_volume_size` and run `terraform apply`. The extra space is
+**More space:** increase `world_volume_size` and apply the persistent stack. The extra space is
 used from the next start. A volume can never be made smaller.
 
 **Backups:** every Monday at 10:00 UTC (`backup_schedule`) a small temporary instance:
@@ -154,12 +156,13 @@ aws ec2 describe-snapshots --region eu-central-1 --owner-ids self \
 aws ec2 create-volume --region eu-central-1 --availability-zone eu-central-1a \
   --volume-type gp3 --snapshot-id <snapshot-id> --query VolumeId --output text
 
-# 3. make Terraform use the new volume
-cd terraform
+# 3. make Terraform use the new volume; the server stack finds it by name at its next apply
+cd terraform/persistent
 terraform output world_volume_id   # note the old volume ID
-terraform state rm module.server.aws_ebs_volume.world
-terraform import module.server.aws_ebs_volume.world <new-volume-id>
+terraform state rm module.server_storage.aws_ebs_volume.world
+terraform import module.server_storage.aws_ebs_volume.world <new-volume-id>
 terraform apply
+terraform -chdir=../server apply
 ```
 
 When the restored world is fine, delete the old volume in the AWS console. It is billed

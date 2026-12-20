@@ -9,6 +9,9 @@ import type { AwsNames } from "../../config.ts";
 // Every state but terminated, so that an instance that is shutting down is found too
 const INSTANCE_STATES = ["pending", "running", "shutting-down", "stopping", "stopped"];
 
+// What ECS answers while the server stack is destroyed (terraform/server)
+const CLUSTER_NOT_FOUND = "ClusterNotFoundException";
+
 /** The server's EC2 instance. Times are in seconds since 1970. */
 export interface Instance {
   launchedAt: number;
@@ -30,9 +33,16 @@ export function instanceCalls(names: AwsNames): InstanceCalls {
   const ec2 = new EC2Client();
 
   return {
+    // Without the server stack there is no cluster, and no service: the server is off.
     async serviceDesired() {
-      const { services } = await ecs.send(new DescribeServicesCommand({ cluster: names.cluster, services: [names.service] }));
-      return services?.[0]?.desiredCount ?? 0;
+      const request = new DescribeServicesCommand({ cluster: names.cluster, services: [names.service] });
+      try {
+        const { services } = await ecs.send(request);
+        return services?.[0]?.desiredCount ?? 0;
+      } catch (error) {
+        if (isMissingCluster(error)) return 0;
+        throw error;
+      }
     },
 
     async setService(count) {
@@ -55,4 +65,10 @@ export function instanceCalls(names: AwsNames): InstanceCalls {
       return instances.sort((a, b) => b.launchedAt - a.launchedAt)[0];
     },
   };
+}
+
+// --- Helpers -----------------------------------------------------------------
+
+function isMissingCluster(error: unknown): boolean {
+  return error instanceof Error && error.name === CLUSTER_NOT_FOUND;
 }

@@ -35,7 +35,8 @@ variable "mcp_users" {
   type        = map(string)
 }
 
-# --- From the server module -------------------------------------------------
+# --- The server stack's parts, by name (names module) -----------------------
+# They exist only while the server stack does; until then, starting fails.
 variable "cluster_name" {
   description = "ECS cluster of the server"
   type        = string
@@ -57,7 +58,7 @@ variable "autoscaling_group_name" {
 }
 
 variable "autoscaling_group_arn" {
-  description = "ARN of that group"
+  description = "ARN of that group; it may hold * for the ID AWS gives the group"
   type        = string
 }
 
@@ -66,6 +67,7 @@ variable "server_hostname" {
   type        = string
 }
 
+# --- From the server-storage module -----------------------------------------
 variable "world_volume_id" {
   description = "ID of the world volume"
   type        = string

@@ -25,16 +25,16 @@ data "aws_caller_identity" "current" {}
 # The same packing as server control's: auth/ next to shared/
 data "archive_file" "auth" {
   type        = "zip"
-  output_path = "${path.root}/../lambda/auth/build/lambda.zip"
+  output_path = "${path.module}/../../../lambda/auth/build/lambda.zip"
 
   dynamic "source" {
     for_each = setunion(
-      fileset("${path.root}/../lambda", "auth/package.json"),
-      fileset("${path.root}/../lambda", "auth/src/**"),
-      fileset("${path.root}/../lambda", "shared/*.{ts,json}"),
+      fileset("${path.module}/../../../lambda", "auth/package.json"),
+      fileset("${path.module}/../../../lambda", "auth/src/**"),
+      fileset("${path.module}/../../../lambda", "shared/*.{ts,json}"),
     )
     content {
-      content  = file("${path.root}/../lambda/${source.value}")
+      content  = file("${path.module}/../../../lambda/${source.value}")
       filename = source.value
     }
   }

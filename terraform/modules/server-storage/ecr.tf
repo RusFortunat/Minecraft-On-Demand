@@ -3,7 +3,7 @@
 # built from; the task uses "latest", so a new image is used from the next start.
 
 resource "aws_ecr_repository" "watchdog" {
-  name         = "${var.project_name}-watchdog"
+  name         = var.watchdog_repository_name
   force_delete = true # the image can be rebuilt at any time
 }
 

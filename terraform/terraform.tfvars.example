@@ -1,4 +1,5 @@
-# Copy to terraform.tfvars and fill in
+# Copy to terraform.tfvars and fill in. Both stacks read it: persistent/ and
+# server/ each have a link to it (see "Two stacks" in the README).
 domain_name      = "example.com"
 server_subdomain = "mc"
 aws_region       = "eu-central-1"
