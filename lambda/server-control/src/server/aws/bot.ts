@@ -4,7 +4,8 @@ import { PublishCommand, SNSClient } from "@aws-sdk/client-sns";
 import { GetParameterCommand, PutParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
 import type { AwsNames } from "../../config.ts";
 
-// Marks the bot's own emails, so that its subscription to the topic skips them (terraform/alarms.tf).
+// Marks the bot's own emails, so that its subscription to the topic skips them
+// (terraform/modules/alarms).
 const FROM_BOT = { source: { DataType: "String", StringValue: "bot" } };
 // SNS allows subjects shorter than 100 characters.
 const MAX_SUBJECT_LENGTH = 99;

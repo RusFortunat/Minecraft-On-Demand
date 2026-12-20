@@ -157,8 +157,8 @@ aws ec2 create-volume --region eu-central-1 --availability-zone eu-central-1a \
 # 3. make Terraform use the new volume
 cd terraform
 terraform output world_volume_id   # note the old volume ID
-terraform state rm aws_ebs_volume.world
-terraform import aws_ebs_volume.world <new-volume-id>
+terraform state rm module.server.aws_ebs_volume.world
+terraform import module.server.aws_ebs_volume.world <new-volume-id>
 terraform apply
 ```
 
@@ -188,7 +188,7 @@ The last case is why the watchdog image must be built before the first start (se
 
 The bot posts each alarm in the control room, with a sound. **Escalated** alarms, which
 cost money for nothing or may be a break-in, also go by email through the alarm topic
-(`terraform/alarms.tf`), so they reach you even when Telegram is muted or down.
+(`terraform/modules/alarms`), so they reach you even when Telegram is muted or down.
 
 Some come from the part that fails:
 
@@ -226,7 +226,7 @@ And requests to the bot:
 | Wrong secret | A request to the webhook with a wrong secret, so somebody else knows its address. At most one an hour |
 | Unknown chat | A message from a chat that is neither group, so somebody added the bot there. Once per chat |
 
-Sign-ins and root activity need a CloudTrail trail (`terraform/cloudtrail.tf`), which
+Sign-ins and root activity need a CloudTrail trail (`terraform/modules/alarms/cloudtrail.tf`), which
 keeps its logs in S3 for 90 days, for a few cents a month. EventBridge sees root
 sign-ins and most others in us-east-1, so a rule there passes them on to the bot's
 region. A sign-in through another region's console endpoint is not seen.

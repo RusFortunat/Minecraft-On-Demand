@@ -1,4 +1,4 @@
-// AWS events that become alarms (terraform/alarms.tf):
+// AWS events that become alarms (terraform/modules/alarms):
 //   - ECS: a stopped task of our cluster with a container that ran out of memory
 //   - SNS: the AWS budget passed its limit. AWS Budgets publishes to the alarm
 //     topic, which emails it, and the bot posts it in the control room.

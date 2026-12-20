@@ -1,5 +1,6 @@
-// The MCP server's settings: the fixed limits, what terraform/mcp.tf puts in the
-// server-control Lambda's environment, and the protocol's fixed words and codes.
+// The MCP server's settings: the fixed limits, what
+// terraform/modules/server-control/mcp.tf puts in the server-control Lambda's
+// environment, and the protocol's fixed words and codes.
 // Also what every part of it gets (McpContext). The bot's own settings come from
 // ../config.ts.
 import type { FindKey } from "../../../shared/jwt.ts";

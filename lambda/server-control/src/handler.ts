@@ -38,7 +38,7 @@ const AwsEventMark = {
 } as const;
 
 // Requests on these paths are for the MCP server; the HTTP API sends /telegram and
-// these here (terraform/apigateway.tf).
+// these here (terraform/modules/api).
 const MCP_PATHS = /^\/(mcp|\.well-known\/oauth-protected-resource(\/mcp)?)$/;
 
 /** The ways the Lambda is called. An object instead of an enum, as Node can only strip types. */

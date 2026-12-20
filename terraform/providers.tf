@@ -8,7 +8,7 @@ provider "aws" {
   }
 }
 
-# Where AWS records root sign-ins and most other sign-ins (cloudtrail.tf)
+# Where AWS records root sign-ins and most other sign-ins (modules/alarms/cloudtrail.tf)
 provider "aws" {
   alias  = "us_east_1"
   region = "us-east-1"

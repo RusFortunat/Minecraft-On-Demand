@@ -48,8 +48,9 @@ resource "aws_route_table_association" "public" {
   route_table_id = aws_route_table.public.id
 }
 
-# Security group for the EC2 instance. The task uses host networking, so it
-# shares this group. Only the game port is open inbound (no SSH).
+# --- Server -----------------------------------------------------------------
+# For the EC2 instance. The backup instance has its own (backup module). The task uses host networking, so it shares this group.
+# Only the game port is open inbound (no SSH).
 resource "aws_security_group" "minecraft" {
   name        = "${var.project_name}-minecraft"
   description = "Minecraft server instance"

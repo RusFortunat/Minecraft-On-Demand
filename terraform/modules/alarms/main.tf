@@ -1,5 +1,6 @@
 # Alarms that come from AWS itself, and the alarm topic that emails the
-# escalated ones. The bot posts every alarm in the control room (lambda/server-control/src/alarms/alarms.ts).
+# escalated ones. The bot posts every alarm in the control room
+# (lambda/server-control/src/alarms/alarms.ts).
 #
 #   AWS Budgets ──> alarm topic ──> email
 #                       │
@@ -8,7 +9,10 @@
 #
 #   ECS: a container ran out of memory ──> bot ──> control room
 #
-# Sign-ins and root activity come from CloudTrail (cloudtrail.tf).
+# The budget is in budget.tf; sign-ins and root activity come from CloudTrail
+# (cloudtrail.tf).
+
+data "aws_caller_identity" "current" {}
 
 # --- Alarm topic ------------------------------------------------------------
 # Not encrypted: AWS Budgets cannot publish to a topic with the AWS managed key,
@@ -22,21 +26,22 @@ resource "aws_sns_topic" "alarms" {
 resource "aws_sns_topic_subscription" "alarm_email" {
   topic_arn = aws_sns_topic.alarms.arn
   protocol  = "email"
-  endpoint  = var.budget_email
+  endpoint  = var.email
 }
 
-# Everything but what the bot published itself (marked "source": "bot", lambda/server-control/src/server/aws/bot.ts)
+# Everything but what the bot published itself (marked "source": "bot",
+# lambda/server-control/src/server/aws/bot.ts)
 resource "aws_sns_topic_subscription" "alarm_server_control" {
   topic_arn     = aws_sns_topic.alarms.arn
   protocol      = "lambda"
-  endpoint      = aws_lambda_function.server_control.arn
+  endpoint      = var.server_control_arn
   filter_policy = jsonencode({ source = [{ exists = false }] })
 }
 
 resource "aws_lambda_permission" "server_control_alarms" {
   statement_id  = "AllowAlarmTopic"
   action        = "lambda:InvokeFunction"
-  function_name = aws_lambda_function.server_control.function_name
+  function_name = var.server_control_name
   principal     = "sns.amazonaws.com"
   source_arn    = aws_sns_topic.alarms.arn
 }
@@ -88,7 +93,7 @@ resource "aws_cloudwatch_event_rule" "out_of_memory" {
     source        = ["aws.ecs"]
     "detail-type" = ["ECS Task State Change"]
     detail = {
-      clusterArn = [aws_ecs_cluster.main.arn]
+      clusterArn = [var.cluster_arn]
       lastStatus = ["STOPPED"]
       containers = { reason = [{ prefix = "OutOfMemoryError" }] }
     }
@@ -97,13 +102,13 @@ resource "aws_cloudwatch_event_rule" "out_of_memory" {
 
 resource "aws_cloudwatch_event_target" "out_of_memory" {
   rule = aws_cloudwatch_event_rule.out_of_memory.name
-  arn  = aws_lambda_function.server_control.arn
+  arn  = var.server_control_arn
 }
 
 resource "aws_lambda_permission" "server_control_out_of_memory" {
   statement_id  = "AllowOutOfMemoryRule"
   action        = "lambda:InvokeFunction"
-  function_name = aws_lambda_function.server_control.function_name
+  function_name = var.server_control_name
   principal     = "events.amazonaws.com"
   source_arn    = aws_cloudwatch_event_rule.out_of_memory.arn
 }

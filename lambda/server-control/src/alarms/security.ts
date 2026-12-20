@@ -1,6 +1,6 @@
 // Signs that somebody else may be at work: requests to the webhook that Telegram
 // did not send, the bot in an unknown chat, and AWS sign-ins as the root user or
-// that failed (from CloudTrail, terraform/alarms.tf).
+// that failed (from CloudTrail, terraform/modules/alarms).
 import { Alarms } from "./alarms.ts";
 import type { Context } from "../context.ts";
 import { withState } from "../state.ts";

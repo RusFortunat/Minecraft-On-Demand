@@ -3,13 +3,15 @@
 # to 1 and the watchdog sidecar scales it back to 0 when idle.
 
 locals {
+  game_port = 25565
+
   # Reuse the same settings as local docker-compose (docker/minecraft/server.env).
   server_env = {
-    for kv in regexall("(?m)^([A-Z_]+)=(.*)$", file("${path.module}/../docker/minecraft/server.env")) :
+    for kv in regexall("(?m)^([A-Z_]+)=(.*)$", file("${path.root}/../docker/minecraft/server.env")) :
     kv[0] => trimspace(kv[1])
   }
 
-  # Never empty: variables.tf rejects an empty list.
+  # Never empty: the root variables.tf rejects an empty list.
   whitelist_env = {
     ENABLE_WHITELIST  = "true"
     ENFORCE_WHITELIST = "true"
@@ -23,19 +25,14 @@ locals {
     MEMORY = "${floor(var.task_memory * 0.75)}M"
   })
 
-  ecs_service_name = "minecraft"
-
-  # Where the instance mounts the world volume (user_data.sh.tftpl).
-  world_mount_point = "/mnt/world"
-
   watchdog_env = {
-    AWS_REGION            = var.aws_region
+    AWS_REGION            = var.region
     ECS_CLUSTER           = aws_ecs_cluster.main.name
     ECS_SERVICE           = local.ecs_service_name
     ASG_NAME              = aws_autoscaling_group.minecraft.name
     HOSTED_ZONE_ID        = data.aws_route53_zone.main.zone_id
     SERVER_HOSTNAME       = local.server_hostname
-    BOT_FUNCTION          = local.server_control_name
+    BOT_FUNCTION          = var.server_control_name
     SHUTDOWN_IDLE_MINUTES = tostring(var.shutdown_idle_minutes)
     MAX_RUNTIME_HOURS     = tostring(var.max_runtime_hours)
   }
@@ -50,6 +47,10 @@ resource "aws_cloudwatch_log_group" "minecraft" {
   retention_in_days = 7
 }
 
+# The empty lists and the hostPort are what AWS fills in by itself. They are
+# written out so that the plan matches what AWS returns: without them the task
+# definition was replaced on every plan, and with it every IAM policy that names
+# the service showed as changed.
 resource "aws_ecs_task_definition" "minecraft" {
   family                   = var.project_name
   requires_compatibilities = ["EC2"]
@@ -74,8 +75,10 @@ resource "aws_ecs_task_definition" "minecraft" {
       image     = var.minecraft_image
       essential = true
 
+      # In host mode the host port is the container port.
       portMappings = [{
-        containerPort = 25565
+        containerPort = local.game_port
+        hostPort      = local.game_port
         protocol      = "tcp"
       }]
 
@@ -88,6 +91,9 @@ resource "aws_ecs_task_definition" "minecraft" {
         containerPath = "/data"
       }]
 
+      systemControls = []
+      volumesFrom    = []
+
       # Seconds the server gets to save the world on stop (default is 30).
       stopTimeout = 120
 
@@ -95,7 +101,7 @@ resource "aws_ecs_task_definition" "minecraft" {
         logDriver = "awslogs"
         options = {
           awslogs-group         = aws_cloudwatch_log_group.minecraft.name
-          awslogs-region        = var.aws_region
+          awslogs-region        = var.region
           awslogs-stream-prefix = "minecraft"
         }
       }
@@ -112,11 +118,16 @@ resource "aws_ecs_task_definition" "minecraft" {
         for k, v in local.watchdog_env : { name = k, value = v }
       ]
 
+      mountPoints    = []
+      portMappings   = []
+      systemControls = []
+      volumesFrom    = []
+
       logConfiguration = {
         logDriver = "awslogs"
         options = {
           awslogs-group         = aws_cloudwatch_log_group.minecraft.name
-          awslogs-region        = var.aws_region
+          awslogs-region        = var.region
           awslogs-stream-prefix = "watchdog"
         }
       }

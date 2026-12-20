@@ -92,7 +92,7 @@ variable "telegram_control_group_id" {
 }
 
 variable "budget_email" {
-  description = "Address for the budget and the other escalated alarms (alarms.tf). Set in terraform.tfvars (gitignored)."
+  description = "Address for the budget and the other escalated alarms (modules/alarms). Set in terraform.tfvars (gitignored)."
   type        = string
   default     = ""
 
@@ -132,7 +132,7 @@ variable "max_runtime_hours" {
   default     = 12
 }
 
-# --- Authorization server and MCP server (auth.tf, mcp.tf) ------------------
+# --- Authorization server and MCP server (modules/auth, modules/server-control) -
 variable "github_oauth_client_id" {
   description = "Client ID of the GitHub OAuth App that people sign in with at the authorization server. Not a secret; its client secret is stored in SSM by hand (docs/authorization.md)."
   type        = string

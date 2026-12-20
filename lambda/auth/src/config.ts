@@ -1,4 +1,4 @@
-// The authorization server's settings: the fixed limits, and what terraform/auth.tf
+// The authorization server's settings: the fixed limits, and what terraform/modules/auth/main.tf
 // puts in the environment. It knows nothing of Minecraft: it signs people in with
 // GitHub and gives out tokens for the resources it is told about, and finds them.
 import { DAY, HOUR, MINUTE } from "../../shared/time.ts";

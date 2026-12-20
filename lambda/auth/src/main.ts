@@ -1,5 +1,5 @@
 // Connects the authorization server to the real AWS and GitHub, with the settings
-// that terraform/auth.tf puts in the environment.
+// that terraform/modules/auth/main.tf puts in the environment.
 import { randomBytes } from "node:crypto";
 import { MS_PER_SECOND } from "../../shared/time.ts";
 import { readAuthConfig } from "./config.ts";

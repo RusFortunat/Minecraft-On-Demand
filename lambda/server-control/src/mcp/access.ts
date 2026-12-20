@@ -6,7 +6,7 @@
 // check tokens with them, never make one. A client without a token learns where to
 // sign in from the 401 and the protected resource metadata it points to.
 //
-// Any web page may call too (CORS, apigateway.tf): a browser never adds the token
+// Any web page may call too (CORS, terraform/modules/api): a browser never adds the token
 // by itself, so a page gets only as far as the person who signed in on it.
 import {
   HttpStatus,
